@@ -12,6 +12,7 @@ id (unique, not null), url()
 
 Article table
 id (unique, not null), title (not null), fetchedBody (not null), summarizedBody (may be empty), published at, fetched at, summarized at
+Constrain so that only one column is filled in
 
 ## Get
 When a GET arrives at the API, fetch id, title, summarizedBody from the Article table
@@ -30,9 +31,7 @@ It is 8:00!
     |-------------------|
       Scrapy here
     |-------------------|
-
-todos: make this part follow Scrapy's specification
-
+    
 A function starts at 8:00 (8:00 must not be hard-coded)
 Take the rows of the fetchSite table out one by one,
   Test: supercronic (cron for containers)
@@ -42,7 +41,7 @@ Take the rows of the fetchSite table out one by one,
 Fetch the sites in the fetchSite table one by one
 With Scrapy
 
-On error, log it and finish. Do not call the next function. Return to the handler and take the next URL
+On error, log it and finish. Return to the handler and take the next URL
 A mechanism to avoid fetching what already exists??
 Update time?
 ↓
@@ -54,7 +53,7 @@ Why id: title and fetchedBody may change, so they cannot identify an article
     |-------------------|
 
 Save id, title, fetchedBody to the DB
-Here too, first check the DB for duplicates by id. If duplicated, finish. Do not call the next function
+Here too, first check the DB for duplicates by id. If duplicated, finish. Return to the handler.
 ↓
     |-------------------|
       Summarization
@@ -62,12 +61,11 @@ Here too, first check the DB for duplicates by id. If duplicated, finish. Do not
 ↓
 The "summarize" function starts
 ↓
-Fetch the data
+Fetch title and body from the Article table
 How many can we handle? Split if many??
 If summarize is not empty
-Error???
-todos: read the DB design first
-Duplicate check, ?? HOW
+Skip that item, error; process the next item in summarization.
+todos: normalization etc. after reading the DB design
 ↓
     |-------------------|
       Gemini API part
@@ -78,22 +76,16 @@ Put the data into the Gemini API
 What if a summary is duplicated?
 Allow it and normalize?
 ↓
-
-
-Do later
-Check duplicates by id, title, and the two bodies; if any, keep only the newer one and physically delete the older one
-
+Save to the Article table in the DB
 
 ### Concerns
-When a summary is poor and we want to redo it
+Not this time: when a summary is poor and we want to redo it
 OK?: when scraping fails
 OK: when we want to change the AI
 
 ## Login, authentication and authorization flow
-
-
-todos: write architecture and function input/output types in a separate file
-       CI, Docker
+Not doing it
+Change it later to expose the weak points of my own design
 
 ## Docker and containers
 Dockerfile
@@ -105,10 +97,17 @@ Prepare all three to unify startup
 ## CI
 Keep as is
 ## Test design, strategy??
+No idea
 
 # API design
+The GET method is needed
+PUT etc. are probably not needed
+Do not create summarize etc.
+
+
 
 # Things forbidden to upload to GitHub
 .env
 API keys
 # Things forbidden to hard-code
+Time, API keys

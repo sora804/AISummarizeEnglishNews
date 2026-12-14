@@ -21,14 +21,15 @@ Production: cron
 
 
 ## scraping
+Decided: Scrapy
+Reason: duplicate removal, retries, etc. are built in.
+
+The following are the options
 1. HTML parsing
 2. Internal JSON
 3. Browser: slowness is fine, but cloud cost rises, so rejected.
 4. Scrapy (one site)
 5+1. Differential fetch
-
-Decided: Scrapy
-Reason: duplicate removal, retries, etc. are built in.
 
 ## AI integration
 Use the Gemini API.

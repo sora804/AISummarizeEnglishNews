@@ -12,6 +12,7 @@ id(unique, not null), url()
 
 Articleテーブル
 id(unique, not null), title(not null), fetchedBody(not null), summarizedBody(空OK), 公開日時, 取得日時, 要約日時
+カラムは1つしか入れない制約に
 
 ## Get
 APIでGETが来たら、Articleテーブルのid,title,summarizedBodyをDBから取得
@@ -30,8 +31,6 @@ APIに3つの項目のセットが渡される
     |-------------------|
       ここでScrapy
     |-------------------|
-
-todos: この部分はScrapy仕様に
     
 8:00になったら起動する関数が起動（8:00はハードコード禁止）
 fetchSiteテーブルの行を1個ずつ取り出して、
@@ -42,7 +41,7 @@ fetchSiteテーブルの行を1個ずつ取り出して、
 fetchSiteテーブルにあるSiteを順番に取ってくる
 Scrapyで
 
-エラーならlogに残して、終わる。次の関数は呼ばない。ハンドラーに戻して次のURLを取る
+エラーならlogに残して、終わる。ハンドラーに戻して次のURLを取る
 既にあるものを呼ばない仕組み？？
 更新時間？
 ↓
@@ -54,7 +53,7 @@ idにした理由：title,fetchedBodyは変わる可能性ありのため識別�
     |-------------------|
 
 DBにid, title, fetchedBodyを保存
-ここでも、DBに重複がないかidでチェックを初めにする。重複有なら終了。次の関数は呼ばない
+ここでも、DBに重複がないかidでチェックを初めにする。重複有なら終了。ハンドラーに戻す。
 ↓
     |-------------------|
       　　　　　要約  
@@ -62,12 +61,11 @@ DBにid, title, fetchedBodyを保存
 ↓
 summarizeしますよーの関数起動
 ↓
-データを持ってくる
+Articleテーブルからtitle、bodyを持ってくる
 何個まで行ける？多ければ分ける？？
 もしsummarizeが空でないなら
-エラー？？？
-todos：DB設計読んでから
-重複チェック、？？HOW
+そのitemは飛ばして、エラー次のitemを要約で処理。
+todos：正規化らへんはDB設計読んでから
 ↓
     |-------------------|
       　　GeminiAPI部分  
@@ -78,22 +76,16 @@ geminiのAPIにデータ入れる
 もし要約が重複ならどうする？
 許して正規化？
 ↓
-
-
-あとでやる
-DBにid,title,body2つでで重複ないかチェック、もしあれば新しい方のみ残し古い方を物理削除
-
+DBのArticleテーブルに保存
 
 ### 懸念事項
-要約がいまいちでやり直したいとき
+今回はなしで：要約がいまいちでやり直したいとき
 OK？：scraping失敗した時
 OK：AIかえたいとき
 
 ## ログイン、認証認可のフロー
-
-
-todos:アーキテクチャ、関数のinput, output　型　を別ファイルに書く
-　　　　　　CI、Docker
+やらない
+あとで変更してみて自分の設計の良くないところを炙り出す
 
 ## Dockerとかコンテナとか
 Dockerfile
@@ -105,8 +97,14 @@ compose.yaml
 ## CI
 今のまま
 ## テスト設計、戦略？？
+知らねえよ
 
 # API設計
+getメソッドは必要
+putとかは不要かな
+summarizeとかは作らない
+
+
 
 # githubに上げるの禁止のもの
 .env
