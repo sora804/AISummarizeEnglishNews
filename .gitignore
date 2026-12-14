@@ -1,0 +1,15 @@
+# 秘密情報
+.env
+.env.*
+
+# Claude Code のローカル設定
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node
+node_modules/
+.next/
