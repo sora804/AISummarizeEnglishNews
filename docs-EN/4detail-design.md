@@ -11,7 +11,7 @@ Two diagrams, the "system context diagram" and the "dependency diagram (containe
 Conclusion: write the tests first (TDD). "The handler calls fetching and summarizing in order." Make the AI and the fetching replaceable.
 Reason: to follow "the handler manages everything" and "AI calls must not be written inside other functions (for changeability)" in 2system-design.md, and "write tests" in CLAUDE.md.
 
-## 1. System context diagram
+# 1. System context diagram
 Draw only the people and external services outside the system. Reason: to confirm first what it connects to.
 
 ```mermaid
@@ -22,7 +22,7 @@ flowchart LR
     system --> gemini[Gemini API]
 ```
 
-## 2. Dependency diagram (container diagram)
+# 2. Dependency diagram (container diagram)
 There are 3 containers (3techstack.md, the Docker section of 2system-design.md). Reason: to unify startup.
 
 ```mermaid
@@ -35,88 +35,146 @@ flowchart LR
     cron --> gemini[Gemini API]
 ```
 
-## 3. Classes and dependency rules
-A function has only one purpose and at most 3 arguments (CLAUDE.md). Group many arguments into a type (dataclass).
+# 3. Directory structure
+Test files containing the test functions are placed in the same directory
+Name them in the form original_file_test.py
 
-| Class | Purpose (only one) | May depend on |
-| --- | --- | --- |
-| `DailyNewsHandler` | Call fetching then summarizing in order; on failure, move on to the next | `ArticleFetcher`, `ArticleSummarizer` |
-| `ArticleFetcher` | Fetch the articles of one site with Scrapy | Scrapy only |
-| `ArticleRepository` | Read and write the Article table | DB only |
-| `ArticleSummarizer` | Summarize unsummarized articles one by one and save them | `SummaryGenerator` (interface), `ArticleRepository` |
-| `SummaryGenerator` (interface) | Create a summary from a body | None |
-| `GeminiSummaryGenerator` | Create a summary with the Gemini API | google-genai only |
-| `LatestArticleReader` | Get the newest 20 for GET and check for empty fields | `ArticleRepository` |
-| `Settings` | Holds constants (20 items, retry count, etc.) and values read from `.env` (`GEMINI_API_KEY`, DB connection target, run time) | None |
+```
+backend/
+api/
+  api.py        httpReq, the data to send, etc.
+scheduler/
+  scheduler.py cron
+------------
+services/
+  services.py handler, order of processing, etc.
 
-Dependency rules:
-1. Arrows go one way only, from top to bottom. No cycles. Reason: to keep the impact of a change small.
-2. `GeminiSummaryGenerator` implements `SummaryGenerator`. `ArticleSummarizer` knows only the interface. Reason: when we want to change the AI (concerns), nothing else needs to change.
-3. Only `ArticleRepository` touches the DB. Reason: to make it easy to swap in a fake in tests.
-4. Numbers go in constants in `Settings` (20 items, retry count, fetch interval). Reason: a CLAUDE.md rule.
-5. The API key, the DB password, and the run time (8:00) are not written in code, only in `.env`. `Settings` only reads `.env`. `.env` is excluded by `.gitignore` and not put in Git. Reason: hard-coding secrets is forbidden (CLAUDE.md, "Things forbidden to hard-code" in 2system-design.md).
+------------
+domain/
+  HTTPreq.py what to decide in the GET part
+  fetch.py    what do we fetch? business decisions
+  summarize.py   
+    
+------------
+infra/
+  db.py handles DB operations only
+  connectAI.py handles only the connection to the Gemini API
+  
+  
+```
 
-## 4. Function input / output (types)
+# 4. Dependency rules
+Conclusion: the arrows point `api`, `scheduler` → `services` → `domain` ← `infra`. `domain` depends on no other directory.
+Reason: to protect the business decisions (`domain`) from changes in the DB, Gemini, Scrapy, and FastAPI. When we want to change the AI (concerns), `domain` does not need to change.
 
-| Function | input | output | On failure |
+```mermaid
+flowchart TD
+    api[api] --> services[services]
+    scheduler[scheduler] --> services
+    services --> domain[domain]
+    infra[infra] --> domain
+```
+
+| Directory | Role | May depend on | Must not depend on |
 | --- | --- | --- | --- |
-| `ArticleFetcher.fetch_articles(site_url: str)` | Site URL | `list[FetchedArticle]` | Raise an exception (the handler logs it and moves to the next URL) |
-| `ArticleRepository.exists(article_id: str)` | Article id | `bool` | Raise a DB exception |
-| `ArticleRepository.save_fetched(article: FetchedArticle)` | Fetched article | `None` | Raise a DB exception |
-| `ArticleRepository.list_unsummarized()` | None | `list[Article]` | None (empty list) |
-| `ArticleRepository.save_summary(article_id: str, summary: str)` | id, summary | `None` | Raise a DB exception |
-| `ArticleRepository.list_latest(limit: int)` | Count | `list[ArticleView]` | None (empty list) |
-| `SummaryGenerator.generate(body: str)` | Body | `str` | Raise an exception (skip that article and move on) |
-| `LatestArticleReader.read()` | None | `list[ArticleView]` | If a field is empty, raise an exception (the API returns 500; also write to the log) |
-| `DailyNewsHandler.run()` | None | `RunResult` (success count, skipped count) | Does not stop on a single failure |
+| `api` | Receive HTTP and shape the returned data | `services` | `domain`, `infra` |
+| `scheduler` | Start at 8:00 (cron) | `services` | `domain`, `infra` |
+| `services` | Handler. Decides the order of processing | `domain` | `api`, `scheduler`, `infra` |
+| `domain` | Business decisions | None | Everything else |
+| `infra` | Only the connections to the outside: DB, Gemini API, Scrapy, etc. | `domain` | `api`, `scheduler`, `services` |
 
-Types (dataclass):
-- `FetchedArticle`: `id: str`, `title: str`, `fetched_body: str`, `published_at: datetime`
-- `Article`: the fields of `FetchedArticle` + `summarized_body: str | None`
-- `ArticleView`: `id: str`, `title: str`, `summarized_body: str`
-- `RunResult`: `saved_count: int`, `skipped_count: int`
+Rules:
+1. `domain` does not import FastAPI, Scrapy, google-genai, or a DB driver. Reason: so that business-decision tests do not break even if an external part is replaced.
+2. Only the startup parts of `api` and `scheduler` hand the real `infra` objects to `services` (wire them up). Reason: to keep wiring in one place and preserve the direction of dependencies.
+3. `api` and `scheduler` do not contain business decisions. They only call `services`. Reason: so the same processing can be used from both HTTP and cron.
+4. `infra` modules do not call each other (`db.py` does not call `connectAI.py`). Reason: to keep the connections to the outside independent of each other.
+5. Violations are detected by tests. For example, write a test that checks the imports of `domain`. Reason: so the rule does not depend only on people's attention.
 
-Undecided (proposal): use an immutable value such as the article URL for `id`. Reason: title and body can change later (2system-design.md).
+# 5. Classes and functions to prepare
+Test files are placed in the same directory as each file, named `original_file_name_test.py` (chapter 3).
+Test function names are `name_of_function_under_test_test`.
+However, if putting the success and error cases in one test function would exceed 100 lines, or the same function is inconvenient, use `name_of_function_under_test_success_test` or `name_of_function_under_test_error_test`. If this principle cannot be implemented, or CLAUDE.md cannot be followed, the principle above need not be followed.
 
-## 5. Scrapy part
+```
+backend/api/api.py
+  getRouter
+  
+backend/scheduler/scheduler.py
+  scheduler
+---------------------------------------
+backend/services/services.py
+  getHandler
+  getchHandler    run the one below when the processing finishes
+  summarizeHandler
+---------------------------------------
+backend/domain/HTTPreq.py
+  getRule
+
+backend/domain/fetch.py
+  fetchRule
+
+backend/domain/summarize.py
+  summarizeRule
+---------------------------------------
+backend/infra/db.py
+  CreateTable
+  getFetchURL
+  saveArticle
+  getArticle
+  saveSummarizedItem
+  getSummarizedItem
+
+backend/infra/connectAI.py
+  connectGminiAPI     handles only the connection part to the Gemini API
+  summarizeByGemini   request a summary; call the one above first
+```
+
+# 6. Function input / output (types)
+
+```
+backend/api/api.py
+  getRouter()
+  
+backend/scheduler/scheduler.py
+  scheduler
+---------------------------------------
+backend/services/services.py
+  getHandler
+  getchHandler    
+  summarizeHandler
+---------------------------------------
+backend/domain/HTTPreq.py
+  getRule
+
+backend/domain/fetch.py
+  fetchRule
+
+backend/domain/summarize.py
+  summarizeRule
+---------------------------------------
+backend/infra/db.py
+  CreateTable
+  getFetchURL
+  saveArticle
+  getArticle
+  saveSummarizedItem
+  getSummarizedItem
+
+backend/infra/connectAI.py
+  connectGminiAPI    
+  summarizeByGemini   
+  ```
+
+# 7. Scrapy part
 - The Spider receives the URL as an argument. Do not hard-code the URL in the Spider. Reason: so it works as the number of sites grows.
-- Settings are constants in `Settings` (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce load on the target sites and keep numbers in constants.
+- Settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce load on the target sites and keep numbers in constants.
 - When calling from FastAPI, run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If it is started from cron, this problem does not occur.
 
-## 6. Order of work with TDD
+# 8. Order of work with TDD
 Build each function in the order "write a test (it fails) → pass it with the smallest implementation → tidy up". Reason: if input and output are decided first, the types in this design doc become the tests as they are.
-
-| Order | Target | How to write the test |
-| --- | --- | --- |
-| 1 | `Settings` | Constants and `.env` values can be read. Fails when `GEMINI_API_KEY` etc. are missing |
-| 2 | Types (dataclass) | Can be created with correct values. Fails when a required field is missing |
-| 3 | `ArticleRepository` | With a real PostgreSQL (`news_test`), check saving, duplicate detection, and the newest-first 20 |
-| 4 | `LatestArticleReader` | With a fake `ArticleRepository`, check success and failure on an empty field |
-| 5 | `ArticleSummarizer` | With a fake `SummaryGenerator`, check success, skipping already summarized ones, and moving on when generation fails |
-| 6 | `ArticleFetcher` | With a saved HTML sample, articles can be fetched. Fails on broken HTML |
-| 7 | `DailyNewsHandler` | With fake parts, check that the next site is processed after one site fails |
-| 8 | GET API | With FastAPI's `TestClient`, check 200 and, on failure, 500 |
-| 9 | `GeminiSummaryGenerator` | Check with a fake response. Do not call the real API |
 
 Test rules:
 - Write both success and failure cases (CLAUDE.md).
 - Do not call the real Gemini API or external sites in tests. Reason: it costs money and the results change every time.
 - Use `news_test` for the DB. Reason: to avoid breaking production data.
 - Check the externally visible behavior (input and output). Do not check the internal call order. Reason: so tests do not break easily when the implementation changes.
-
-## 7. Directory proposal
-```
-backend/
-  app/
-    settings.py
-    models.py
-    repository.py
-    fetcher.py
-    summarizer.py
-    gemini_generator.py
-    reader.py
-    handler.py
-    api.py
-  tests/
-    (test_*.py with the same names as in app/)
-```

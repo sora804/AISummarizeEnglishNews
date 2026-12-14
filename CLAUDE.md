@@ -52,6 +52,8 @@ Write both success cases and failure cases.
 ### Things to avoid
 Avoid metaprogramming as much as possible. If it is necessary, or you think it would be better to use it, consult me in chat.
 
+Do not create dedicated functions for logging or error handling. Write them inline where they occur. This takes precedence over "Consolidate cross-cutting concerns into shared code".
+
 ## How to explain things
 When teaching something, break it down into its parts as much as possible.
 When answering a question, state the conclusion first.
