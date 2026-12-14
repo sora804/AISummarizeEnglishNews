@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # 必要なSecrets(未設定): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY
-      # なぜSSH: 定期実行の常駐プロセスが要りサーバーレス不可のため、VMへ直接配置する想定(docs-JA/backend/技術スタック.md)。
+      # なぜSSH: 定期実行の常駐プロセスが要りサーバーレス不可のため、VMへ直接配置する想定(docs-JA/3techstack.md)。
       - name: SSH鍵を準備
         run: |
           install -m 700 -d ~/.ssh
@@ -45,6 +45,6 @@ jobs:
       - name: 依存を同期してサービスを再起動
         run: |
           ssh -i ~/.ssh/id_deploy "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "cd ~/app/backend && uv sync --frozen --no-dev && sudo systemctl restart parttimejobcallender"
+            "cd ~/app/backend && uv sync --frozen --no-dev && sudo systemctl restart aisummarizeenglishnews"
 
   # フロントのデプロイ先(Next.jsの無料ホスティング)は未確認のため、ここには置かない。

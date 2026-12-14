@@ -10,12 +10,12 @@ disable-model-invocation: false
 
 ## 手順
 
-バックエンドのテストはPostgreSQLを使う。先に起動し、データベース `shift_test` を作り、接続先を環境変数 `SHIFT_TEST_DATABASE_URL`（例: `postgresql://postgres:<パスワード>@localhost:5432/shift_test`）に設定する。理由: 本番と同じDBで確認するため。
+バックエンドのテストはPostgreSQLを使う。先に起動し、データベース `news_test` を作り、接続先を環境変数 `NEWS_TEST_DATABASE_URL`（例: `postgresql://postgres:<パスワード>@localhost:5432/news_test`）に設定する。理由: 本番と同じDBで確認するため。
 
 ### 1. バックエンド（pytest）
 
 ```powershell
-cd "C:\Users\sorat\project\partTimeJobCallender\backend"
+cd "C:\Users\sorat\project\AISermerizeEnglishNews\backend"
 uv run python -m pytest -q --tb=short -rfE
 ```
 
@@ -29,7 +29,7 @@ uv run python -m pytest -q --tb=short -rfE
 ### 2. フロントエンド（Vitest）
 
 ```powershell
-cd "C:\Users\sorat\project\partTimeJobCallender\frontend"
+cd "C:\Users\sorat\project\AISermerizeEnglishNews\frontend"
 npm test
 ```
 
