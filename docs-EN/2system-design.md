@@ -15,6 +15,7 @@ id (unique, not null), title (not null), fetchedBody (not null), summarizedBody 
 
 ## Get
 When a GET arrives at the API, fetch id, title, summarizedBody from the Article table
+The newest 20
 ↓
 
 Check that the 3 fields are not empty. If empty, write the error to the log and tell the API side it is an error

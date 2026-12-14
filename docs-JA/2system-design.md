@@ -15,6 +15,7 @@ id(unique, not null), title(not null), fetchedBody(not null), summarizedBody(空
 
 ## Get
 APIでGETが来たら、Articleテーブルのid,title,summarizedBodyをDBから取得
+新しいのから20件
 ↓
 
 3つの項目が空でないことをチェック、もし空ならlogにエラーであることを書く。API側にはエラーと伝える
