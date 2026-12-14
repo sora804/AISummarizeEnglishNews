@@ -66,3 +66,6 @@ Do not commit or push unless instructed.
 Never hard-code secrets. Write them in .env, and exclude .env and other secrets with .gitignore.
 
 Do not push directly to main (even if instructed, go through develop).
+
+# What should Claude watch?
+Watch docs-EN not docs-JA

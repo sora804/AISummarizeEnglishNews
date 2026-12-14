@@ -25,12 +25,15 @@ On success, the API passes the 3 items to the frontend
 
 ## Async processing
 It is 8:00!
-How to do async
 ↓
     |-------------------|
       Scrapy here
     |-------------------|
+
+todos: make this part follow Scrapy's specification
+
 A function starts at 8:00 (8:00 must not be hard-coded)
+Take the rows of the fetchSite table out one by one,
   Test: supercronic (cron for containers)
   Production: cron
   Use separate functions for test and production
@@ -38,11 +41,11 @@ A function starts at 8:00 (8:00 must not be hard-coded)
 Fetch the sites in the fetchSite table one by one
 With Scrapy
 
-On error, log it and finish. Do not call the next function
+On error, log it and finish. Do not call the next function. Return to the handler and take the next URL
 A mechanism to avoid fetching what already exists??
 Update time?
 ↓
-If an id already registered in the Article table overlaps, log it and finish. Do not call the next function
+If an id already registered in the Article table overlaps, log it and finish. Return to the handler and take the next URL
 Why id: title and fetchedBody may change, so they cannot identify an article
 ↓
     |-------------------|
