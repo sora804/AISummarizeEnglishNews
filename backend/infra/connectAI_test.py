@@ -66,3 +66,22 @@ def summarizeByGemini_error_test(fakeGemini):
     fakeGemini("{}")
     with pytest.raises(ValueError):
         connectAI.summarizeByGemini("", "")
+
+
+def parseSummaryResponse_success_test():
+    text = json.dumps({"translatedTitle": "題名", "summarizedBody": "要約"})
+
+    assert connectAI.parseSummaryResponse(text) == ("題名", "要約")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "JSONではない",  # JSONでない
+        "[1, 2]",  # オブジェクトでない
+        '{"translatedTitle": "題名"}',  # 要約が無い
+    ],
+)
+def parseSummaryResponse_error_test(text):
+    with pytest.raises(ValueError):
+        connectAI.parseSummaryResponse(text)

@@ -1,0 +1,9 @@
+# なぜ除外: 秘密情報と、イメージに不要なものを入れないため。
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*_test.py
+conftest.py

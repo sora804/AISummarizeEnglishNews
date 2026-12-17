@@ -1,4 +1,32 @@
+import os
+
+import psycopg
+
 from domain.models import Article, SummarizedItem
+
+CREATE_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS fetch_site (
+    id SERIAL PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE CHECK (url <> '')
+);
+CREATE TABLE IF NOT EXISTS article (
+    id TEXT PRIMARY KEY CHECK (id <> ''),
+    title TEXT NOT NULL CHECK (title <> ''),
+    fetched_body TEXT NOT NULL CHECK (fetched_body <> ''),
+    summarized_body TEXT,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    summarized_at TIMESTAMPTZ
+);
+"""
+
+
+def connectDatabase() -> psycopg.Connection:
+    """
+    環境変数 DATABASE_URL のDBに接続する
+    @return: DBの接続(with文で使うと、成功時に確定し、失敗時に取り消す)
+    """
+
+    return psycopg.connect(os.environ["DATABASE_URL"])
 
 
 def CreateTable() -> None:
@@ -7,12 +35,19 @@ def CreateTable() -> None:
     @return: なし
     """
 
+    with connectDatabase() as connection:
+        connection.execute(CREATE_TABLE_SQL)
+
 
 def getFetchURL() -> list[str]:
     """
     fetchSiteテーブルの取得先URLを全て返す
     @return: URLの一覧
     """
+
+    with connectDatabase() as connection:
+        rows = connection.execute("SELECT url FROM fetch_site ORDER BY id").fetchall()
+    return [row[0] for row in rows]
 
 
 def saveArticle(article: Article) -> None:
@@ -22,6 +57,12 @@ def saveArticle(article: Article) -> None:
     @return: なし。同じidが既にあればエラー
     """
 
+    with connectDatabase() as connection:
+        connection.execute(
+            "INSERT INTO article (id, title, fetched_body) VALUES (%s, %s, %s)",
+            (article.id, article.title, article.fetchedBody),
+        )
+
 
 def getArticle(articleId: str) -> Article | None:
     """
@@ -30,12 +71,23 @@ def getArticle(articleId: str) -> Article | None:
     @return: 記事。無ければNone
     """
 
+    with connectDatabase() as connection:
+        row = connection.execute(
+            "SELECT id, title, fetched_body, summarized_body FROM article WHERE id = %s",
+            (articleId,),
+        ).fetchone()
+    return None if row is None else Article(*row)
+
 
 def getArticleIds() -> list[str]:
     """
     Articleテーブルの全idを返す(要約の対象を調べるため)
     @return: idの一覧
     """
+
+    with connectDatabase() as connection:
+        rows = connection.execute("SELECT id FROM article ORDER BY fetched_at").fetchall()
+    return [row[0] for row in rows]
 
 
 def saveSummarizedItem(item: SummarizedItem) -> None:
@@ -45,6 +97,16 @@ def saveSummarizedItem(item: SummarizedItem) -> None:
     @return: なし。idの行が無ければエラー
     """
 
+    with connectDatabase() as connection:
+        cursor = connection.execute(
+            "UPDATE article SET title = %s, summarized_body = %s, summarized_at = clock_timestamp() "
+            "WHERE id = %s",
+            (item.title, item.summarizedBody, item.id),
+        )
+        # 更新された行が無ければ、idが存在しないのでエラーにする
+        if cursor.rowcount == 0:
+            raise LookupError(f"article not found: {item.id}")
+
 
 def getSummarizedItem(limit: int) -> list[SummarizedItem]:
     """
@@ -52,3 +114,10 @@ def getSummarizedItem(limit: int) -> list[SummarizedItem]:
     @param limit: 最大件数
     @return: 3項目の一覧(空の項目の検査はしない)
     """
+
+    with connectDatabase() as connection:
+        rows = connection.execute(
+            "SELECT id, title, summarized_body FROM article ORDER BY fetched_at DESC LIMIT %s",
+            (limit,),
+        ).fetchall()
+    return [SummarizedItem(*row) for row in rows]

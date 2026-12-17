@@ -9,6 +9,12 @@ FORBIDDEN_MODULES = {
 
 
 def listImportedModules(path: Path) -> set[str]:
+    """
+    ファイルがimportしているモジュールの先頭名を集める
+    @param path: 調べるPythonファイル
+    @return: モジュール名の集合
+    """
+
     tree = ast.parse(path.read_text(encoding="utf-8"))
     modules: set[str] = set()
     for node in ast.walk(tree):

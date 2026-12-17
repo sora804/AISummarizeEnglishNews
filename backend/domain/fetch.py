@@ -8,3 +8,10 @@ def fetchRule(scrapedArticle: Article, existingArticle: Article | None) -> bool:
     @param existingArticle: 同じidでDBにある記事。無ければNone
     @return: 保存してよければTrue(id重複、title・本文が空ならFalse)
     """
+
+    # 同じidがDBにあれば保存しない
+    if existingArticle is not None:
+        return False
+
+    # 空の項目があれば保存しない
+    return bool(scrapedArticle.id and scrapedArticle.title and scrapedArticle.fetchedBody)

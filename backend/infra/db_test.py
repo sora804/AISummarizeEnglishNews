@@ -9,8 +9,8 @@ from infra import db
 
 @pytest.fixture(autouse=True)
 def useTestDatabase(monkeypatch):
-    # 本番DBを壊さないため、必ず news_test を指す(TEST_DATABASE_URL 例: postgresql://.../news_test)
-    monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
+    # 本番DBを壊さないため、必ず news_test を指す(NEWS_TEST_DATABASE_URL 例: postgresql://.../news_test)
+    monkeypatch.setenv("DATABASE_URL", os.environ["NEWS_TEST_DATABASE_URL"])
     db.CreateTable()
 
 

@@ -1,5 +1,7 @@
+import pytest
+
 from domain.models import Article
-from scheduler.scheduler import scheduler
+from scheduler.scheduler import buildCrontabLine, scheduler
 
 
 def scheduler_success_test(dependencies, repository, scraper):
@@ -27,3 +29,22 @@ def scheduler_error_test(dependencies, repository, scraper):
     scraper.articlesByUrl["https://a.example"] = [Article("1", "t", "b")]
     scheduler(dependencies)
     assert repository.articles["1"].summarizedBody == "要約:b"
+
+
+def buildCrontabLine_success_test():
+    line = buildCrontabLine("0 8 * * *", "uv run python run_scheduler.py")
+
+    assert line == "0 8 * * * uv run python run_scheduler.py"
+
+
+@pytest.mark.parametrize(
+    "schedule, command",
+    [
+        ("", "cmd"),  # 時刻が空
+        ("0 8 * *", "cmd"),  # 項目が4つしかない
+        ("0 8 * * *", "  "),  # コマンドが空
+    ],
+)
+def buildCrontabLine_error_test(schedule, command):
+    with pytest.raises(ValueError):
+        buildCrontabLine(schedule, command)

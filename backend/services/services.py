@@ -1,4 +1,9 @@
-from domain.models import SummarizedItem
+import logging
+
+from domain.fetch import fetchRule
+from domain.HTTPreq import getRule
+from domain.models import ARTICLE_LIST_LIMIT, Article, SummarizedItem
+from domain.summarize import summarizeRule
 from services.dependencies import HandlerDependencies
 
 
@@ -9,6 +14,16 @@ def getHandler(dependencies: HandlerDependencies) -> list[SummarizedItem]:
     @return: 検査済みの一覧。空の項目があれば ValueError
     """
 
+    # DBから新しい順に取る。DBのエラーはそのまま伝える
+    items = dependencies.repository.getSummarizedItem(ARTICLE_LIST_LIMIT)
+
+    # 3項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
+    try:
+        return getRule(items)
+    except ValueError:
+        logging.exception("GETで返す3項目に空があります")
+        raise
+
 
 def fetchHandler(urls: list[str], dependencies: HandlerDependencies) -> None:
     """
@@ -18,6 +33,54 @@ def fetchHandler(urls: list[str], dependencies: HandlerDependencies) -> None:
     @return: なし。1件の失敗は記録して次へ進み、例外は外に出さない
     """
 
+    # URLを1つずつ処理する。1つの失敗で全体を止めない
+    for url in urls:
+        fetchUrl(url, dependencies)
+
+    # 取得が終わったら要約に進む
+    summarizeHandler(dependencies)
+
+
+def fetchUrl(url: str, dependencies: HandlerDependencies) -> None:
+    """
+    1つのURLから記事を取得し、新しい記事だけ保存する
+    @param url: 取得先URL
+    @param dependencies: 外部部品のまとめ
+    @return: なし。失敗は記録して終了する
+    """
+
+    # 記事を取得する。失敗したら記録して、次のURLへ戻る
+    try:
+        articles = dependencies.scraper.scrapeArticles(url)
+    except Exception:
+        logging.exception("取得に失敗しました: %s", url)
+        return
+
+    # 記事を1件ずつ保存する
+    for article in articles:
+        saveArticleIfNew(article, dependencies)
+
+
+def saveArticleIfNew(article: Article, dependencies: HandlerDependencies) -> None:
+    """
+    記事が新しければ保存する(重複や空の項目がある記事は保存しない)
+    @param article: 取得した記事
+    @param dependencies: 外部部品のまとめ
+    @return: なし。失敗は記録して終了する
+    """
+
+    # 保存してよいか、domainの規則で判断する
+    try:
+        existingArticle = dependencies.repository.getArticle(article.id)
+        if not fetchRule(article, existingArticle):
+            logging.warning("保存しません(重複または空の項目): id=%s", article.id)
+            return
+
+        # 保存する
+        dependencies.repository.saveArticle(article)
+    except Exception:
+        logging.exception("記事の保存に失敗しました: id=%s", article.id)
+
 
 def summarizeHandler(dependencies: HandlerDependencies) -> None:
     """
@@ -25,3 +88,39 @@ def summarizeHandler(dependencies: HandlerDependencies) -> None:
     @param dependencies: 外部部品のまとめ
     @return: なし。1件の失敗は記録して次へ進み、例外は外に出さない
     """
+
+    # 全記事のidを取る。失敗したら記録して終了する
+    try:
+        articleIds = dependencies.repository.getArticleIds()
+    except Exception:
+        logging.exception("記事のid一覧の取得に失敗しました")
+        return
+
+    # 記事を1件ずつ要約する。1件の失敗で全体を止めない
+    for articleId in articleIds:
+        summarizeArticle(articleId, dependencies)
+
+
+def summarizeArticle(articleId: str, dependencies: HandlerDependencies) -> None:
+    """
+    1件の記事を要約して保存する(要約すべきでない記事は何もしない)
+    @param articleId: 記事のid
+    @param dependencies: 外部部品のまとめ
+    @return: なし。失敗は記録して終了する
+    """
+
+    # 要約すべき記事か確かめる
+    try:
+        article = dependencies.repository.getArticle(articleId)
+        if article is None or not summarizeRule(article):
+            return
+
+        # 要約を依頼して、翻訳した題名と要約を保存する
+        translatedTitle, summarizedBody = dependencies.summarizer.summarizeByGemini(
+            article.title, article.fetchedBody
+        )
+        dependencies.repository.saveSummarizedItem(
+            SummarizedItem(articleId, translatedTitle, summarizedBody)
+        )
+    except Exception:
+        logging.exception("要約に失敗しました: id=%s", articleId)

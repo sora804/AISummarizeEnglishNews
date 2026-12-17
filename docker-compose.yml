@@ -1,0 +1,42 @@
+# 3つのコンテナ(db / backend / frontend)をまとめて起動する(設計書 2system-design の Docker の節)。
+# 秘密情報はこのファイルに書かず、.env から読む(.env は .gitignore で除外済み)。
+# .env に必要な項目: POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, GEMINI_API_KEY, SCHEDULE_CRON
+
+services:
+  db:
+    build: ./db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?.envに設定してください}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.envに設定してください}
+      POSTGRES_DB: ${POSTGRES_DB:?.envに設定してください}
+    volumes:
+      # なぜvolume: コンテナを作り直しても、保存した記事を失わないため。
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # なぜhealthcheck: DBが受付可能になってから backend を起動するため。
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?.envに設定してください}
+      SCHEDULE_CRON: ${SCHEDULE_CRON:?.envに設定してください}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  db-data:
