@@ -31,9 +31,13 @@ def parseArticle_error_test():
 
 
 def scrapeArticles_success_test(monkeypatch):
-    output = json.dumps([{"id": "1", "title": "t", "fetchedBody": "b", "summarizedBody": None}])
+    output = json.dumps(
+        [{"id": "1", "title": "t", "fetchedBody": "b", "summarizedBody": None}]
+    )
     monkeypatch.setattr(
-        scraper.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, output, "")
+        scraper.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, output, ""),
     )
 
     assert scraper.scrapeArticles(URL) == [Article("1", "t", "b")]
@@ -49,7 +53,9 @@ def scrapeArticles_error_test(monkeypatch):
 
     # 出力がJSONでなければ ValueError
     monkeypatch.setattr(
-        scraper.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "not json", "")
+        scraper.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, "not json", ""),
     )
     with pytest.raises(ValueError):
         scraper.scrapeArticles(URL)

@@ -69,9 +69,7 @@ class FakeSummarizer:
     def __init__(self) -> None:
         self.failingTitles: set[str] = set()
 
-    def summarizeByGemini(
-        self, fetchedTitle: str, fetchedBody: str
-    ) -> tuple[str, str]:
+    def summarizeByGemini(self, fetchedTitle: str, fetchedBody: str) -> tuple[str, str]:
         if fetchedTitle in self.failingTitles:
             raise RuntimeError("gemini error")
         return (f"JA:{fetchedTitle}", f"要約:{fetchedBody}")

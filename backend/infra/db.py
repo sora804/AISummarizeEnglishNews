@@ -86,7 +86,9 @@ def getArticleIds() -> list[str]:
     """
 
     with connectDatabase() as connection:
-        rows = connection.execute("SELECT id FROM article ORDER BY fetched_at").fetchall()
+        rows = connection.execute(
+            "SELECT id FROM article ORDER BY fetched_at"
+        ).fetchall()
     return [row[0] for row in rows]
 
 

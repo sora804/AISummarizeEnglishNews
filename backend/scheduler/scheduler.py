@@ -34,4 +34,3 @@ def buildCrontabLine(schedule: str, command: str) -> str:
     if len(schedule.split()) != CRON_FIELD_COUNT or not command.strip():
         raise ValueError(f"invalid schedule or command: {schedule!r}")
     return f"{schedule.strip()} {command.strip()}"
-

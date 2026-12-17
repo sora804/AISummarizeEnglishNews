@@ -16,7 +16,11 @@ def getHandler_success_test(dependencies, repository):
     items = getHandler(dependencies)
 
     assert len(items) == ARTICLE_LIST_LIMIT
-    assert (items[0].id, items[0].title, items[0].summarizedBody) == ("0", "題名0", "要約0")
+    assert (items[0].id, items[0].title, items[0].summarizedBody) == (
+        "0",
+        "題名0",
+        "要約0",
+    )
 
 
 def getHandler_error_test(dependencies, repository):
@@ -47,7 +51,10 @@ def fetchHandler_error_test(dependencies, repository, scraper):
     # 準備: 要約済みの既存記事(要約で書き換わらないように)
     repository.articles["dup"] = Article("dup", "old", "old", "既存の要約")
     # 準備: 重複する記事の次に、新しい記事がある
-    scraper.articlesByUrl[URL_A] = [Article("dup", "new", "new"), Article("1", "t1", "b1")]
+    scraper.articlesByUrl[URL_A] = [
+        Article("dup", "new", "new"),
+        Article("1", "t1", "b1"),
+    ]
     # 準備: 取得に失敗するURLの次に、新しい記事のURLがある
     scraper.failingUrls.add(URL_FAILING)
     scraper.articlesByUrl[URL_B] = [Article("2", "t2", "b2")]

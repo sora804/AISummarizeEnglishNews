@@ -14,7 +14,9 @@ def loadSettings_success_test(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://x/y")
     monkeypatch.setenv("SCHEDULE_CRON", "0 8 * * *")
 
-    assert settings.loadSettings() == settings.Settings("key", "postgresql://x/y", "0 8 * * *")
+    assert settings.loadSettings() == settings.Settings(
+        "key", "postgresql://x/y", "0 8 * * *"
+    )
 
 
 @pytest.mark.parametrize("missingKey", settings.REQUIRED_KEYS)

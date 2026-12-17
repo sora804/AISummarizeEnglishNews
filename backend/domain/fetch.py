@@ -14,4 +14,6 @@ def fetchRule(scrapedArticle: Article, existingArticle: Article | None) -> bool:
         return False
 
     # 空の項目があれば保存しない
-    return bool(scrapedArticle.id and scrapedArticle.title and scrapedArticle.fetchedBody)
+    return bool(
+        scrapedArticle.id and scrapedArticle.title and scrapedArticle.fetchedBody
+    )
