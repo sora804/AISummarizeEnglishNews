@@ -1,0 +1,15 @@
+.card {
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+  border-radius: 8px;
+}
+
+.title {
+  font-size: 1.1rem;
+  margin-bottom: 8px;
+}
+
+.body {
+  line-height: 1.7;
+  white-space: pre-wrap;
+}

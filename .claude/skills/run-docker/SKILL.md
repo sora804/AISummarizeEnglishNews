@@ -1,10 +1,10 @@
 ---
-name: run-local
-description: Dockerで db・backend・frontend の3コンテナをまとめて起動する手順(docker compose)。「runlocal」「Dockerで起動」「コンテナで動作確認」と頼まれたときに使う。Dockerを使わず2つのサーバーを個別に起動する場合は run-localserver。
+name: run-docker
+description: Dockerで db・backend・frontend の3コンテナをまとめて起動する手順(docker compose)。「rundocker」「Dockerで起動」「コンテナで動作確認」と頼まれたときに使う。
 disable-model-invocation: false
 ---
 
-# Dockerでローカル起動(run-local)
+# Dockerで起動(run-docker)
 
 結論: プロジェクト直下に `.env` を作り、`docker compose up --build -d` を実行して、http://localhost:3000 を開く。コマンドはPowerShell用。
 
@@ -113,4 +113,4 @@ docker compose down -v     # さらに volume も消す(保存した記事も消
 | `docker` がエンジンに繋がらない | Docker Desktop を起動し、立ち上がるまで待つ |
 | backend が起動直後に落ちる | `docker compose logs backend` で原因を見る。`DATABASE_URL` や `GEMINI_API_KEY` の欠落が多い |
 | `POSTGRES_PASSWORD` を変えたのにDBに入れない | volume に古い設定が残っている。`docker compose down -v` で作り直す |
-| ポート3000/8000が使用中 | ローカルサーバー(run-localserver)が動いていないか確認して止める |
+| ポート3000/8000が使用中 | 別のプロセス(`npm run dev` や `uvicorn` を手で起動したもの)が使っていないか確認して止める |
