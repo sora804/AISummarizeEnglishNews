@@ -1,0 +1,90 @@
+import pytest
+
+from domain.models import ARTICLE_LIST_LIMIT, Article
+from services.services import fetchHandler, getHandler, summarizeHandler
+
+URL_A = "https://a.example"
+URL_B = "https://b.example"
+URL_FAILING = "https://failing.example"
+
+
+def getHandler_success_test(dependencies, repository):
+    # 上限を超える数の記事があっても、返すのは20件まで
+    for n in range(ARTICLE_LIST_LIMIT + 5):
+        repository.articles[str(n)] = Article(str(n), f"題名{n}", "body", f"要約{n}")
+
+    items = getHandler(dependencies)
+
+    assert len(items) == ARTICLE_LIST_LIMIT
+    assert (items[0].id, items[0].title, items[0].summarizedBody) == ("0", "題名0", "要約0")
+
+
+def getHandler_error_test(dependencies, repository):
+    # 3項目のどれかが空なら ValueError
+    repository.articles["1"] = Article("1", "題名", "body", None)
+    with pytest.raises(ValueError):
+        getHandler(dependencies)
+
+    # DBのエラーはそのまま伝える
+    repository.shouldFail = True
+    with pytest.raises(RuntimeError):
+        getHandler(dependencies)
+
+
+def fetchHandler_success_test(dependencies, repository, scraper):
+    scraper.articlesByUrl[URL_A] = [Article("1", "t1", "b1")]
+    scraper.articlesByUrl[URL_B] = [Article("2", "t2", "b2")]
+
+    fetchHandler([URL_A, URL_B], dependencies)
+
+    # 全URLの記事を保存し、終わったら要約まで動く
+    assert set(repository.articles) == {"1", "2"}
+    assert repository.articles["1"].summarizedBody == "要約:b1"
+    assert repository.articles["2"].summarizedBody == "要約:b2"
+
+
+def fetchHandler_error_test(dependencies, repository, scraper):
+    # 準備: 要約済みの既存記事(要約で書き換わらないように)
+    repository.articles["dup"] = Article("dup", "old", "old", "既存の要約")
+    # 準備: 重複する記事の次に、新しい記事がある
+    scraper.articlesByUrl[URL_A] = [Article("dup", "new", "new"), Article("1", "t1", "b1")]
+    # 準備: 取得に失敗するURLの次に、新しい記事のURLがある
+    scraper.failingUrls.add(URL_FAILING)
+    scraper.articlesByUrl[URL_B] = [Article("2", "t2", "b2")]
+
+    fetchHandler([URL_FAILING, URL_A, URL_B], dependencies)
+
+    # 重複は上書きせず、次の記事は保存する
+    assert repository.articles["dup"].title == "old"
+    assert "1" in repository.articles
+    # 取得失敗のURLの後も、次のURLを処理する
+    assert "2" in repository.articles
+
+    # URLが空でも、未要約の記事の要約は動く
+    repository.articles["3"] = Article("3", "t3", "b3")
+    fetchHandler([], dependencies)
+    assert repository.articles["3"].summarizedBody == "要約:b3"
+
+
+def summarizeHandler_success_test(dependencies, repository):
+    repository.articles["1"] = Article("1", "t1", "b1")
+
+    summarizeHandler(dependencies)
+
+    saved = repository.articles["1"]
+    assert (saved.title, saved.summarizedBody) == ("JA:t1", "要約:b1")
+
+
+def summarizeHandler_error_test(dependencies, repository, summarizer):
+    # 準備: 要約済み、Geminiが失敗する記事、通常の記事
+    repository.articles["done"] = Article("done", "t0", "b0", "既存の要約")
+    repository.articles["bad"] = Article("bad", "bad", "b1")
+    repository.articles["good"] = Article("good", "good", "b2")
+    summarizer.failingTitles.add("bad")
+
+    summarizeHandler(dependencies)
+
+    # 要約済みは飛ばす。失敗した記事は未要約のまま。その次の記事は要約する
+    assert repository.articles["done"].summarizedBody == "既存の要約"
+    assert repository.articles["bad"].summarizedBody is None
+    assert repository.articles["good"].summarizedBody == "要約:b2"

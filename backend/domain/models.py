@@ -1,0 +1,71 @@
+from dataclasses import dataclass
+from typing import Protocol
+
+# 一覧取得(GET)で返す記事の最大件数。設計書 2system-design.md「新しいのから20件」
+ARTICLE_LIST_LIMIT = 20
+
+
+@dataclass(frozen=True)
+class Article:
+    """
+    DBのArticleテーブル1行(取得した記事)
+    @param id: 記事の識別子(重複判定に使う)
+    @param title: 記事の題名
+    @param fetchedBody: 取得した本文
+    @param summarizedBody: 要約。未要約ならNone
+    """
+
+    id: str
+    title: str
+    fetchedBody: str
+    summarizedBody: str | None = None
+
+
+@dataclass(frozen=True)
+class SummarizedItem:
+    """
+    APIに渡す3項目のセット
+    @param id: 記事の識別子
+    @param title: 題名(要約時は日本語に翻訳した題名)
+    @param summarizedBody: 日本語の要約。未要約ならNone
+    """
+
+    id: str
+    title: str
+    summarizedBody: str | None
+
+
+class ArticleRepository(Protocol):
+    """
+    DB操作の窓口。infra/db.py のモジュールがこの形を満たす
+    """
+
+    def getFetchURL(self) -> list[str]: ...
+
+    def getArticle(self, articleId: str) -> Article | None: ...
+
+    def getArticleIds(self) -> list[str]: ...
+
+    def saveArticle(self, article: Article) -> None: ...
+
+    def saveSummarizedItem(self, item: SummarizedItem) -> None: ...
+
+    def getSummarizedItem(self, limit: int) -> list[SummarizedItem]: ...
+
+
+class Summarizer(Protocol):
+    """
+    要約の窓口。infra/connectAI.py のモジュールがこの形を満たす
+    """
+
+    def summarizeByGemini(
+        self, fetchedTitle: str, fetchedBody: str
+    ) -> tuple[str, str]: ...
+
+
+class Scraper(Protocol):
+    """
+    URLから記事を取る窓口。Scrapyを使う実物はinfra側に置く
+    """
+
+    def scrapeArticles(self, url: str) -> list[Article]: ...

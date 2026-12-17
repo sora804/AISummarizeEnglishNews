@@ -1,0 +1,24 @@
+# How to develop
+This project adopts TDD
+
+Rules for proceeding
+Moving on to the next green or refactor is forbidden until the chat gives an instruction
+
+#TDD
+##Red
+What to do:	Write one test for a feature that does not exist yet, and confirm that it fails
+Test state: failing
+
+Write all the tests
+For the function under test, write only the arguments and return values listed in docs/4detail-design.md
+There is no need to write the body of the function
+
+##Green
+What to do:	Write the minimum code that makes the tests pass
+Test state: passing
+
+Do this for all functions
+
+##Refactor
+What to do:	Tidy up the code without changing its behavior
+Test state: stays passing

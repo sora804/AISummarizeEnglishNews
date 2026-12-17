@@ -1,0 +1,35 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from api.api import getRouter
+from domain.models import Article
+
+
+@pytest.fixture
+def client(dependencies):
+    app = FastAPI()
+    app.include_router(getRouter(dependencies))
+    return TestClient(app)
+
+
+def getRouter_success_test(client, repository):
+    repository.articles["1"] = Article("1", "題名", "body", "要約")
+
+    response = client.get("/articles")
+
+    assert response.status_code == 200
+    assert response.json() == [{"id": "1", "title": "題名", "summarizedBody": "要約"}]
+
+
+def getRouter_error_test(client, repository):
+    # 3項目のどれかが空なら500
+    repository.articles["1"] = Article("1", "題名", "body", None)
+    assert client.get("/articles").status_code == 500
+
+    # DBのエラーも500
+    repository.shouldFail = True
+    assert client.get("/articles").status_code == 500
+
+    # GET以外は許可しない
+    assert client.post("/articles").status_code == 405

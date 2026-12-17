@@ -95,6 +95,7 @@ flowchart TD
 関数名は `テストする関数名_test`にする。
 ただし、正常系、異常系を1つのテスト関数にすると100行を超えたり、同じ関数だと都合が悪い場合は`テストする関数名_success_test`か`テストする関数名_error_test`にすること。この原則で実装不可能の場合、CLAUDE.mdを守れない場合は上の原則は守らなくていい。
 
+todo:main.py
 ```
 backend/api/api.py
   getRouter
@@ -104,7 +105,8 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler
-  getchHandler    処理が終わると下を動かす
+
+  fetchHandler    処理が終わると下を動かす
   summarizeHandler
 ---------------------------------------
 backend/domain/HTTPreq.py
@@ -133,14 +135,15 @@ backend/infra/connectAI.py
 
 ```
 backend/api/api.py
-  getRouter()
+  getRouter()　-> mm
   
 backend/scheduler/scheduler.py
   scheduler
 ---------------------------------------
 backend/services/services.py
   getHandler
-  getchHandler    
+
+  fetchHandler    
   summarizeHandler
 ---------------------------------------
 backend/domain/HTTPreq.py
@@ -161,8 +164,8 @@ backend/infra/db.py
   getSummarizedItem
 
 backend/infra/connectAI.py
-  connectGminiAPI    
-  summarizeByGemini   
+  connectGminiAPI    () -> none
+  summarizeByGemini  (fetchedTitle:str,fetchedBody:str)　->(translatedTitle:str,summarizedBody:str)
   ```
 
 # 7. Scrapy 部分

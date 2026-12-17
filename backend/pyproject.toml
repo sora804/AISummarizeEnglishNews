@@ -13,3 +13,10 @@ dependencies = [
 dev = [
     "pytest>=9.2.0",
 ]
+
+# テストは「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4detail-design.md 5章)。
+# pythonpath: テストから domain.xxx のように import するため。
+[tool.pytest.ini_options]
+pythonpath = ["."]
+python_files = ["*_test.py"]
+python_functions = ["*_test"]

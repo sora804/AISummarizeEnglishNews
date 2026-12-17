@@ -95,6 +95,7 @@ Test files are placed in the same directory as each file, named `original_file_n
 Test function names are `name_of_function_under_test_test`.
 However, if putting the success and error cases in one test function would exceed 100 lines, or the same function is inconvenient, use `name_of_function_under_test_success_test` or `name_of_function_under_test_error_test`. If this principle cannot be implemented, or CLAUDE.md cannot be followed, the principle above need not be followed.
 
+todo:main.py
 ```
 backend/api/api.py
   getRouter
@@ -104,7 +105,8 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler
-  getchHandler    run the one below when the processing finishes
+
+  fetchHandler    run the one below when the processing finishes
   summarizeHandler
 ---------------------------------------
 backend/domain/HTTPreq.py
@@ -133,14 +135,15 @@ backend/infra/connectAI.py
 
 ```
 backend/api/api.py
-  getRouter()
+  getRouter() -> mm
   
 backend/scheduler/scheduler.py
   scheduler
 ---------------------------------------
 backend/services/services.py
   getHandler
-  getchHandler    
+
+  fetchHandler    
   summarizeHandler
 ---------------------------------------
 backend/domain/HTTPreq.py
@@ -161,8 +164,8 @@ backend/infra/db.py
   getSummarizedItem
 
 backend/infra/connectAI.py
-  connectGminiAPI    
-  summarizeByGemini   
+  connectGminiAPI    () -> none
+  summarizeByGemini  (fetchedTitle:str,fetchedBody:str) ->(translatedTitle:str,summarizedBody:str)
   ```
 
 # 7. Scrapy part

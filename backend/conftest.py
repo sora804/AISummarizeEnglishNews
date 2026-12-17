@@ -1,0 +1,99 @@
+import pytest
+
+from domain.models import Article, SummarizedItem
+from services.dependencies import HandlerDependencies
+
+
+class FakeRepository:
+    """
+    メモリ上のDB代用。テストで本物のDBを使わないために使う
+    """
+
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+        self.articles: dict[str, Article] = {}
+        self.requestedLimits: list[int] = []
+        self.shouldFail = False
+
+    def getFetchURL(self) -> list[str]:
+        if self.shouldFail:
+            raise RuntimeError("db error")
+        return list(self.urls)
+
+    def getArticle(self, articleId: str) -> Article | None:
+        return self.articles.get(articleId)
+
+    def getArticleIds(self) -> list[str]:
+        return list(self.articles)
+
+    def saveArticle(self, article: Article) -> None:
+        self.articles[article.id] = article
+
+    def saveSummarizedItem(self, item: SummarizedItem) -> None:
+        old = self.articles[item.id]
+        self.articles[item.id] = Article(
+            old.id, item.title, old.fetchedBody, item.summarizedBody
+        )
+
+    def getSummarizedItem(self, limit: int) -> list[SummarizedItem]:
+        self.requestedLimits.append(limit)
+        if self.shouldFail:
+            raise RuntimeError("db error")
+        items = [
+            SummarizedItem(a.id, a.title, a.summarizedBody)
+            for a in self.articles.values()
+        ]
+        return items[:limit]
+
+
+class FakeScraper:
+    """
+    URLごとに決めた記事を返す、または例外を出す代用。外部サイトを呼ばないために使う
+    """
+
+    def __init__(self) -> None:
+        self.articlesByUrl: dict[str, list[Article]] = {}
+        self.failingUrls: set[str] = set()
+
+    def scrapeArticles(self, url: str) -> list[Article]:
+        if url in self.failingUrls:
+            raise RuntimeError("scrape error")
+        return self.articlesByUrl.get(url, [])
+
+
+class FakeSummarizer:
+    """
+    Gemini APIの代用。決めた題名の記事だけ失敗させられる
+    """
+
+    def __init__(self) -> None:
+        self.failingTitles: set[str] = set()
+
+    def summarizeByGemini(
+        self, fetchedTitle: str, fetchedBody: str
+    ) -> tuple[str, str]:
+        if fetchedTitle in self.failingTitles:
+            raise RuntimeError("gemini error")
+        return (f"JA:{fetchedTitle}", f"要約:{fetchedBody}")
+
+
+@pytest.fixture
+def repository() -> FakeRepository:
+    return FakeRepository()
+
+
+@pytest.fixture
+def scraper() -> FakeScraper:
+    return FakeScraper()
+
+
+@pytest.fixture
+def summarizer() -> FakeSummarizer:
+    return FakeSummarizer()
+
+
+@pytest.fixture
+def dependencies(
+    repository: FakeRepository, scraper: FakeScraper, summarizer: FakeSummarizer
+) -> HandlerDependencies:
+    return HandlerDependencies(repository, scraper, summarizer)

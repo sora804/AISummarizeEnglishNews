@@ -1,0 +1,118 @@
+import os
+import uuid
+
+import pytest
+
+from domain.models import Article, SummarizedItem
+from infra import db
+
+
+@pytest.fixture(autouse=True)
+def useTestDatabase(monkeypatch):
+    # 本番DBを壊さないため、必ず news_test を指す(TEST_DATABASE_URL 例: postgresql://.../news_test)
+    monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
+    db.CreateTable()
+
+
+@pytest.fixture
+def articleId():
+    # テスト間でデータが干渉しないよう、毎回別のidを使う
+    return f"test-{uuid.uuid4()}"
+
+
+@pytest.fixture
+def unreachableDatabase(monkeypatch):
+    # 接続できないDBを指す(接続失敗のテスト用)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://invalid:1/none")
+
+
+def CreateTable_success_test(articleId):
+    db.CreateTable()  # 2回呼んでも失敗せず、テーブルが使える
+    db.CreateTable()
+
+    db.saveArticle(Article(articleId, "title", "body"))
+    assert db.getArticle(articleId) is not None
+
+
+def CreateTable_error_test(unreachableDatabase):
+    with pytest.raises(Exception):
+        db.CreateTable()
+
+
+def getFetchURL_success_test():
+    assert isinstance(db.getFetchURL(), list)
+
+
+def getFetchURL_error_test(unreachableDatabase):
+    with pytest.raises(Exception):
+        db.getFetchURL()
+
+
+def saveArticle_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    assert db.getArticle(articleId) == Article(articleId, "title", "body", None)
+
+
+def saveArticle_error_test(articleId):
+    # 同じidは保存できない
+    db.saveArticle(Article(articleId, "title", "body"))
+    with pytest.raises(Exception):
+        db.saveArticle(Article(articleId, "other", "other"))
+
+    # titleが空なら保存できない
+    with pytest.raises(Exception):
+        db.saveArticle(Article(f"{articleId}-empty", "", "body"))
+
+
+def getArticle_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    assert db.getArticle(articleId) == Article(articleId, "title", "body", None)
+
+
+def getArticle_error_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    assert db.getArticle(articleId) is not None  # 在るidは取れる
+    assert db.getArticle("no-such-id") is None  # 無いidはNone
+
+
+def getArticleIds_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    assert articleId in db.getArticleIds()
+
+
+def getArticleIds_error_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    assert "no-such-id" not in db.getArticleIds()
+
+
+def saveSummarizedItem_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+
+    db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
+
+    assert db.getArticle(articleId) == Article(articleId, "題名", "body", "要約")
+
+
+def saveSummarizedItem_error_test():
+    # 該当するidの行が無ければエラー
+    with pytest.raises(Exception):
+        db.saveSummarizedItem(SummarizedItem("no-such-id", "題名", "要約"))
+
+
+def getSummarizedItem_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "body"))
+    db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
+
+    items = db.getSummarizedItem(20)
+
+    assert SummarizedItem(articleId, "題名", "要約") in items
+    assert len(db.getSummarizedItem(1)) == 1  # 件数の上限を守る
+
+
+def getSummarizedItem_error_test():
+    assert db.getSummarizedItem(0) == []  # 0件を頼めば空
