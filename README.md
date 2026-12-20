@@ -38,7 +38,21 @@ We used Domain-Driven Design (DDD) and TDD. We designed the dependencies and the
 
 See the docs for details.
 
-- Design (dependency rules, function input and output, types): `docs-EN/4detail-design.md`, `docs-EN/6missing-functions.md`
+## Where the design is
+
+All of it is in `docs-EN/4detail-design.md`.
+
+| Chapter | What we designed |
+| --- | --- |
+| 1. System context diagram | What the system connects to (reader, cron, news sites, Gemini API) |
+| 2. Dependency diagram | The 3 containers and how they connect |
+| 3. Directory structure | `api`, `scheduler`, `services`, `domain`, `infra` |
+| 4. Dependency rules (DDD) | `api` / `scheduler` → `services` → `domain` ← `infra`. `domain` depends on nothing, so changing the DB, the AI, or Scrapy does not change the business rules. Violations are caught by tests |
+| 5. Classes and functions | The list of functions in each file |
+| 6. Function input and output | The types of arguments and return values. These become the tests |
+| 8. Order of work with TDD | Test first, then the smallest code, then tidy up |
+
+- Functions the design was missing: `docs-EN/6missing-functions.md`
 - How we do TDD: `docs-EN/5how-to-code`
 - Coding rules: `CLAUDE.md`
 
