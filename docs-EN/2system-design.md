@@ -1,113 +1,77 @@
-# What is the domain
-Collect articles
-Summarize articles
+# System design
 
-Deliver to readers
-Manage users
+This document explains where the data is stored and in what order it is processed. Requirements are in `1requirements.md`. The technologies are in `3techstack.md`.
 
-# Overall structure and data flow
-## Tables
-fetchSite table
-id (unique, not null), url()
+## What the system handles
 
-Article table
-id (unique, not null), title (not null), fetchedBody (not null), summarizedBody (may be empty), published at, fetched at, summarized at
-Constrain so that only one column is filled in
+The system handles four areas (domains): collecting articles, summarizing articles, delivering them to readers, and managing users. We do not build user management (login) in this project.
 
-## Get
-When a GET arrives at the API, fetch id, title, summarizedBody from the Article table
-The newest 20
-↓
+## Database
 
-Check that the 3 fields are not empty. If empty, write the error to the log and tell the API side it is an error
-↓
-The set of 3 fields is passed to the API
-↓
-On success, the API passes the 3 items to the frontend
+The database has two tables.
 
-## Async processing
-It is 8:00!
-↓
-    |-------------------|
-      Scrapy here
-    |-------------------|
-    
-A function starts at 8:00 (8:00 must not be hard-coded)
-Take the rows of the fetchSite table out one by one,
-  Test: supercronic (cron for containers)
-  Production: cron
-  Use separate functions for test and production
-↓
-Fetch the sites in the fetchSite table one by one
-With Scrapy
+**The fetch site table (fetchSite)** holds the URLs of the sites to fetch. Its columns are an id and a URL.
 
-On error, log it and finish. Return to the handler and take the next URL
-A mechanism to avoid fetching what already exists??
-Update time?
-↓
-If an id already registered in the Article table overlaps, log it and finish. Return to the handler and take the next URL
-Why id: title and fetchedBody may change, so they cannot identify an article
-↓
-    |-------------------|
-      Our own code from here
-    |-------------------|
+**The article table (Article)** holds articles and their summaries. The main columns are the article id, the title, the fetched English body, the summarized Japanese body, the fetch time, and the summary time. The id, the title, and the body cannot be empty. A summary is made after fetching, so it is empty when the article is first saved. We write it when the summary is ready.
 
-Save id, title, fetchedBody to the DB
-Here too, first check the DB for duplicates by id. If duplicated, finish. Return to the handler.
-↓
-    |-------------------|
-      Summarization
-    |-------------------|
-↓
-The "summarize" function starts
-↓
-Fetch title and body from the Article table
-How many can we handle? Split if many??
-If summarize is not empty
-Skip that item, error; process the next item in summarization.
-todos: normalization etc. after reading the DB design
-↓
-    |-------------------|
-      Gemini API part
-    |-------------------|
-Put the data into the Gemini API
-!! This processing must not be written inside other functions (for changeability)
-↓
-What if a summary is duplicated?
-Allow it and normalize?
-↓
-Save to the Article table in the DB
+The article id is a value calculated from the article URL (a hash called SHA-256). There are two reasons. Some sites have no unique number for an article, so making an id from the URL is reliable. Also, a site may change the title or body later, so they cannot tell us whether two articles are the same.
 
-### Concerns
-Not this time: when a summary is poor and we want to redo it
-OK?: when scraping fails
-OK: when we want to change the AI
+## How articles reach readers
 
-## Login, authentication and authorization flow
-Not doing it
-Change it later to expose the weak points of my own design
+This is the flow when the reader's screen asks for the article list (a GET request).
 
-## Docker and containers
-Dockerfile
-compose.yaml
-.dockerignore
-Prepare separate containers for python, nextjs, and postgreSQL
-Prepare all three to unify startup
+1. The API takes the newest 20 rows from the article table. It takes three fields: id, title, and summary.
+2. It checks that none of the three fields is empty. If one is empty, it writes an error to the log and the API returns an "error".
+3. If all is well, the API returns the sets of three fields to the screen (the frontend).
 
-## CI
-Keep as is
-## Test design, strategy??
-No idea
+## How articles are collected and summarized
 
-# API design
-The GET method is needed
-PUT etc. are probably not needed
-Do not create summarize etc.
+This process does not depend on the reader. It starts by itself at a fixed time.
 
+### 1. Start
 
+At the fixed time, a function starts the fetching. The time is not written in the program. It is read from the settings, so we do not need to change the program when we change the time. For the scheduler, we use supercronic (a cron made for containers) in tests, and normal cron in production.
 
-# Things forbidden to upload to GitHub
-.env
-API keys
-# Things forbidden to hard-code
-Time, API keys
+### 2. Fetch
+
+The program takes the URLs from the fetch site table one by one and fetches the articles with Scrapy (a library for web scraping).
+
+If an error happens on one site, the program writes it to the log and ends the work for that site. Then it goes back to the function that manages the whole flow (the handler) and moves to the next URL. One failed site must not stop everything.
+
+If a fetched article is already in the article table, the program writes it to the log, ends the work for that article, and moves on. It uses the article id to find duplicates.
+
+### 3. Save
+
+From here, the work is done by our own code, not by a library. The program saves the article id, title, and body in the database. Just before saving, it checks again that the id is not a duplicate. If it is a duplicate, the program does not save it and moves on.
+
+### 4. Summarize
+
+After fetching, the summarize function starts. It takes the title and body from the article table and asks the AI for a summary. If an article already has a summary, it skips that article. If one summary fails, it writes the error to the log and moves to the next article.
+
+The code that sends data to the AI (the Gemini API) is not written inside other functions. It is a separate part. When we want to change the AI, there is only one place to fix.
+
+The AI returns a translated Japanese title and a Japanese summary. The program writes them to the article table.
+
+### What we do not handle now
+
+We do not build a way to redo a summary when its quality is poor. We have not decided what to do when the same summary appears more than once (allow it, or merge it). We have not decided the limit of articles to process at one time, or how to split a large number.
+
+## Login and authentication
+
+We do not build it now. We will add it after the app is done, to test whether our design can handle change.
+
+## Docker (containers)
+
+The app runs in three containers: Python (API), Next.js (screen), and PostgreSQL (database). To start all three with one command, we prepare `Dockerfile`, `compose.yaml`, and `.dockerignore`. How to start them is in `README.md` in the project root.
+
+## API
+
+We use only one GET that returns the article list. We do not need update APIs (such as PUT) now. We also do not make an API that asks for a summary, because the summary is made automatically at a fixed time.
+
+## Rules to follow
+
+Do not upload `.env` and API keys to GitHub. Do not write the time or API keys directly in the program. The reasons are to prevent leaks of secrets, and to avoid changing the program just to change a setting.
+
+## Current status
+
+All the flows above are implemented. But the part that runs automatically at a fixed time is not in the current Docker setup. We run fetching and summarizing by hand (see "How to run" in `README.md`).

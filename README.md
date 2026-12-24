@@ -29,7 +29,7 @@ Please see the docs for the requirements and the design.
 | `2system-design.md` | Domain, tables, flow from fetching to summarizing, API, Docker |
 | `3techstack.md` | Languages and libraries we use, and why |
 | `4detail-design.md` | Detailed design (function input and output, dependency rules, diagrams) |
-| `5how-to-code` | How to write code |
+| `5how-to-code.md` | How to write code |
 | `6missing-functions.md` | Functions and classes that the design was missing, and notes |
 
 # How it was developed
@@ -53,7 +53,7 @@ All of it is in `docs-EN/4detail-design.md`.
 | 8. Order of work with TDD | Test first, then the smallest code, then tidy up |
 
 - Functions the design was missing: `docs-EN/6missing-functions.md`
-- How we do TDD: `docs-EN/5how-to-code`
+- How we do TDD: `docs-EN/5how-to-code.md`
 - Coding rules: `CLAUDE.md`
 
 # How to run

@@ -1,29 +1,30 @@
+# Detailed design
 
-Function input, output
-Types, dictionaries and arrays,
-Which function classes to prepare. Dependency rules
-Write them down
+This document explains how the program is built inside. It describes how the program is divided, which part may use which part (the dependency rules), and which functions exist. The readers are people who read or change the code of this app.
 
-Two diagrams, the "system context diagram" and the "dependency diagram (container diagram)", in Mermaid
+## Design ideas
 
-# Proposal (from 2system-design.md and 3techstack.md)
+The main idea is to separate "business decisions" from "talking to the outside". A business decision is, for example, "should we save this article?" or "should we summarize this article?". Talking to the outside means using the database, the Gemini API, Scrapy, or FastAPI.
 
-Conclusion: write the tests first (TDD). "The handler calls fetching and summarizing in order." Make the AI and the fetching replaceable.
-Reason: to follow "the handler manages everything" and "AI calls must not be written inside other functions (for changeability)" in 2system-design.md, and "write tests" in CLAUDE.md.
+We separate them because we may want to replace outside parts later. For example, when we change the AI from Gemini to another one, we do not want to change the business decisions too. This idea is based on a design method called Domain-Driven Design (DDD).
 
-# 1. System context diagram
-Draw only the people and external services outside the system. Reason: to confirm first what it connects to.
+The other idea is to write tests first (TDD). If we decide the input and output of each function first, they become the specification for the tests. The steps are in `5how-to-code.md`.
+
+## 1. System context diagram
+
+This diagram shows only the people and the external services outside the system. We drew it to check first what the system connects to. A reader uses the system, the scheduler (cron) starts the system, and the system connects to overseas news sites and the Gemini API.
 
 ```mermaid
 flowchart LR
-    reader[Reader] --> system[AISummarizeEnglishNews]
+    reader[Reader] --> system[AISermerizeEnglishNews]
     scheduler[cron / supercronic] --> system
     system --> sites[Overseas news sites]
     system --> gemini[Gemini API]
 ```
 
-# 2. Dependency diagram (container diagram)
-There are 3 containers (3techstack.md, the Docker section of 2system-design.md). Reason: to unify startup.
+## 2. Container diagram
+
+The app runs in three containers (db, backend, frontend). A reader opens the Next.js screen, the screen calls the FastAPI API, and the API reads articles from the database. The other Python process (the handler and cron) calls the news sites and the Gemini API, and writes the results to the database.
 
 ```mermaid
 flowchart LR
@@ -35,37 +36,23 @@ flowchart LR
     cron --> gemini[Gemini API]
 ```
 
-# 3. Directory structure
-Test files containing the test functions are placed in the same directory
-Name them in the form original_file_test.py
+## 3. Directory structure
 
-```
-backend/
-api/
-  api.py        httpReq, the data to send, etc.
-scheduler/
-  scheduler.py cron
-------------
-services/
-  services.py handler, order of processing, etc.
+The backend code is divided into five directories under `backend/`.
 
-------------
-domain/
-  HTTPreq.py what to decide in the GET part
-  fetch.py    what do we fetch? business decisions
-  summarize.py   
-    
-------------
-infra/
-  db.py handles DB operations only
-  connectAI.py handles only the connection to the Gemini API
-  
-  
-```
+| Directory | Role |
+| --- | --- |
+| `api` | Receives HTTP requests and decides the shape of the returned data |
+| `scheduler` | Starts the work at a fixed time |
+| `services` | Decides the order of processing (the handler) |
+| `domain` | Makes business decisions |
+| `infra` | Only talks to the outside: the database, the Gemini API, Scrapy, and loading settings |
 
-# 4. Dependency rules
-Conclusion: the arrows point `api`, `scheduler` → `services` → `domain` ← `infra`. `domain` depends on no other directory.
-Reason: to protect the business decisions (`domain`) from changes in the DB, Gemini, Scrapy, and FastAPI. When we want to change the AI (concerns), `domain` does not need to change.
+A test is placed in the same directory as the file it tests, and is named `original_file_name_test.py`. For example, the test for `services/services.py` is `services/services_test.py`.
+
+## 4. Dependency rules
+
+"A depends on B" means that A's code imports and uses B's code. In this app, we decide the allowed directions as follows.
 
 ```mermaid
 flowchart TD
@@ -75,109 +62,64 @@ flowchart TD
     infra[infra] --> domain
 ```
 
-| Directory | Role | May depend on | Must not depend on |
-| --- | --- | --- | --- |
-| `api` | Receive HTTP and shape the returned data | `services` | `domain`, `infra` |
-| `scheduler` | Start at 8:00 (cron) | `services` | `domain`, `infra` |
-| `services` | Handler. Decides the order of processing | `domain` | `api`, `scheduler`, `infra` |
-| `domain` | Business decisions | None | Everything else |
-| `infra` | Only the connections to the outside: DB, Gemini API, Scrapy, etc. | `domain` | `api`, `scheduler`, `services` |
+`api` and `scheduler` use `services`. `services` uses `domain`. `infra` also uses `domain`. `domain` does not depend on any other directory.
 
-Rules:
-1. `domain` does not import FastAPI, Scrapy, google-genai, or a DB driver. Reason: so that business-decision tests do not break even if an external part is replaced.
-2. Only the startup parts of `api` and `scheduler` hand the real `infra` objects to `services` (wire them up). Reason: to keep wiring in one place and preserve the direction of dependencies.
-3. `api` and `scheduler` do not contain business decisions. They only call `services`. Reason: so the same processing can be used from both HTTP and cron.
-4. `infra` modules do not call each other (`db.py` does not call `connectAI.py`). Reason: to keep the connections to the outside independent of each other.
-5. Violations are detected by tests. For example, write a test that checks the imports of `domain`. Reason: so the rule does not depend only on people's attention.
+The reason is to protect the business decisions (`domain`) from changes in outside parts. For example, even if we change the AI, `domain` does not change.
 
-# 5. Classes and functions to prepare
-Test files are placed in the same directory as each file, named `original_file_name_test.py` (chapter 3).
-Test function names are `name_of_function_under_test_test`.
-However, if putting the success and error cases in one test function would exceed 100 lines, or the same function is inconvenient, use `name_of_function_under_test_success_test` or `name_of_function_under_test_error_test`. If this principle cannot be implemented, or CLAUDE.md cannot be followed, the principle above need not be followed.
+To keep these directions, we have five rules.
 
-todo:main.py
-```
-backend/api/api.py
-  getRouter
-  
-backend/scheduler/scheduler.py
-  scheduler
----------------------------------------
-backend/services/services.py
-  getHandler
+1. `domain` does not import FastAPI, Scrapy, google-genai, or a database driver. This way, the tests of the business decisions do not break when an outside part is replaced.
+2. Only the startup part hands the real outside parts (`infra`) to `services` (we call this wiring). This keeps wiring in one place and protects the direction of dependencies.
+3. `api` and `scheduler` have no business decisions. They only call `services`. This way, the same processing can be used from both HTTP and cron.
+4. `infra` modules do not call each other. For example, the database part does not call the Gemini part. This keeps each connection to the outside independent.
+5. We check the rules with tests. For example, there is a test that checks what `domain` imports (`domain/dependency_rule_test.py`). This way, the rules do not depend only on people's attention.
 
-  fetchHandler    run the one below when the processing finishes
-  summarizeHandler
----------------------------------------
-backend/domain/HTTPreq.py
-  getRule
+## 5. Main functions
 
-backend/domain/fetch.py
-  fetchRule
+| File | Function | Role |
+| --- | --- | --- |
+| `api/api.py` | `getRouter` | Creates the route for the GET that returns the article list |
+| `scheduler/scheduler.py` | `scheduler` | Reads the URLs to fetch, and runs fetching and summarizing |
+| same | `buildCrontabLine` | Makes one line of the cron setting from the time in the settings |
+| `services/services.py` | `getHandler` | Takes the article list and checks that no field is empty |
+| same | `fetchHandler` | Fetches and saves each URL one by one, then starts summarizing |
+| same | `summarizeHandler` | Summarizes each article that has no summary, and saves it |
+| `domain/HTTPreq.py` | `getRule` | Decides whether the three fields of the list are not empty |
+| `domain/fetch.py` | `fetchRule` | Decides whether a fetched article may be saved |
+| `domain/summarize.py` | `summarizeRule` | Decides whether an article should be summarized |
+| `infra/db.py` | `CreateTable`, `getFetchURL`, `saveArticle`, `getArticle`, `getArticleIds`, `saveSummarizedItem`, `getSummarizedItem` | Only database operations |
+| `infra/connectAI.py` | `connectGminiAPI` | Only the connection to the Gemini API |
+| same | `summarizeByGemini` | Asks for a translated title and a summary |
+| `infra/scraper.py` | `scrapeArticles` | Fetches the article of a URL with Scrapy |
+| `infra/settings.py` | `loadSettings` | Reads settings such as the API key from `.env` |
+| `wiring.py` | `createRealDependencies` | Collects the real outside parts (the "wiring" in rule 2) |
+| `main.py` | `createApp` | Creates the FastAPI app |
 
-backend/domain/summarize.py
-  summarizeRule
----------------------------------------
-backend/infra/db.py
-  CreateTable
-  getFetchURL
-  saveArticle
-  getArticle
-  saveSummarizedItem
-  getSummarizedItem
+For tests, we name each test function `name_of_function_under_test_test`. If putting success and failure in one function makes it too long, we split it into `_success_test` and `_error_test`.
 
-backend/infra/connectAI.py
-  connectGminiAPI     handles only the connection part to the Gemini API
-  summarizeByGemini   request a summary; call the one above first
-```
+## 6. Function input and output
 
-# 6. Function input / output (types)
+The main data shapes are defined in `domain/models.py`.
 
-```
-backend/api/api.py
-  getRouter() -> mm
-  
-backend/scheduler/scheduler.py
-  scheduler
----------------------------------------
-backend/services/services.py
-  getHandler
+- **Article**: id, title, fetched body, and summary (empty if not summarized yet)
+- **SummarizedItem**: id, title, and summary. This is the set of three fields that the API gives to the screen.
 
-  fetchHandler    
-  summarizeHandler
----------------------------------------
-backend/domain/HTTPreq.py
-  getRule
+The contact points with the outside are defined only as shapes. They are `ArticleRepository` (database operations), `Summarizer` (summarizing), and `Scraper` (fetching articles). The business code uses the outside through these. So in tests, we can pass fake parts instead of real ones.
 
-backend/domain/fetch.py
-  fetchRule
+The summarize function `summarizeByGemini` receives an English title and body (both strings), and returns a Japanese title and a summary (both strings).
 
-backend/domain/summarize.py
-  summarizeRule
----------------------------------------
-backend/infra/db.py
-  CreateTable
-  getFetchURL
-  saveArticle
-  getArticle
-  saveSummarizedItem
-  getSummarizedItem
+## 7. The Scrapy part
 
-backend/infra/connectAI.py
-  connectGminiAPI    () -> none
-  summarizeByGemini  (fetchedTitle:str,fetchedBody:str) ->(translatedTitle:str,summarizedBody:str)
-  ```
+The URL to fetch is not written in the program. It is given as an argument. This way, the same part works even when the number of sites grows.
 
-# 7. Scrapy part
-- The Spider receives the URL as an argument. Do not hard-code the URL in the Spider. Reason: so it works as the number of sites grows.
-- Settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce load on the target sites and keep numbers in constants.
-- When calling from FastAPI, run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If it is started from cron, this problem does not occur.
+The settings that reduce the load on the sites (the number of retries, the delay between requests, and following `robots.txt`) are decided as constants. `robots.txt` is a file where a site says which parts may be fetched.
 
-# 8. Order of work with TDD
-Build each function in the order "write a test (it fails) → pass it with the smallest implementation → tidy up". Reason: if input and output are decided first, the types in this design doc become the tests as they are.
+Scrapy runs in a separate process. The mechanism that Scrapy uses (the Twisted reactor) cannot be started a second time in the same process.
 
-Test rules:
-- Write both success and failure cases (CLAUDE.md).
-- Do not call the real Gemini API or external sites in tests. Reason: it costs money and the results change every time.
-- Use `news_test` for the DB. Reason: to avoid breaking production data.
-- Check the externally visible behavior (input and output). Do not check the internal call order. Reason: so tests do not break easily when the implementation changes.
+## 8. Test policy
+
+For each function, we write tests for both the success case and the failure case.
+
+Tests do not call the real Gemini API or real external sites. It costs money, and the results change every time. For the database, tests use a separate test database (`news_test`), so that production data is not broken.
+
+Tests check only what can be seen from outside (input and output). They do not check the order of internal calls. This way, tests do not break easily when we change the implementation.
