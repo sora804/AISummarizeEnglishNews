@@ -116,7 +116,7 @@ def summarizeArticle(articleId: str, dependencies: HandlerDependencies) -> None:
             return
 
         # 要約を依頼して、翻訳した題名と要約を保存する
-        translatedTitle, summarizedBody = dependencies.summarizer.summarizeByGemini(
+        translatedTitle, summarizedBody = dependencies.summarizer.summarizeText(
             article.title, article.fetchedBody
         )
         dependencies.repository.saveSummarizedItem(

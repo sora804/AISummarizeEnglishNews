@@ -50,27 +50,27 @@ def connectGminiAPI_error_test(monkeypatch):
         connectAI.connectGminiAPI()
 
 
-def summarizeByGemini_success_test(fakeGemini):
+def summarizeText_success_test(fakeGemini):
     fakeGemini(json.dumps({"translatedTitle": "日本語題名", "summarizedBody": "要約"}))
 
-    assert connectAI.summarizeByGemini("title", "body") == ("日本語題名", "要約")
+    assert connectAI.summarizeText("title", "body") == ("日本語題名", "要約")
 
 
-def summarizeByGemini_error_test(fakeGemini):
+def summarizeText_error_test(fakeGemini):
     # 応答がJSONでなければ ValueError
     fakeGemini("JSONではない応答")
     with pytest.raises(ValueError):
-        connectAI.summarizeByGemini("title", "body")
+        connectAI.summarizeText("title", "body")
 
     # 応答に本文が無ければ ValueError
     fakeGemini(None)
     with pytest.raises(ValueError):
-        connectAI.summarizeByGemini("title", "body")
+        connectAI.summarizeText("title", "body")
 
     # 入力が空なら ValueError
     fakeGemini("{}")
     with pytest.raises(ValueError):
-        connectAI.summarizeByGemini("", "")
+        connectAI.summarizeText("", "")
 
 
 def parseSummaryResponse_success_test():

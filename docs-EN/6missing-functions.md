@@ -1,38 +1,34 @@
 # Design gaps and what we did about them
 
-This document lists the "missing parts" and "undecided things" that we found during design. We keep it as a record of what was unclear before implementation and how we decided.
+What this file covers: how the "missing parts" found during design were solved, and what is still "undecided or not built". We keep it as a record of what was unclear before implementation and how we decided.
 
-We found that the design documents (`2system-design.md` and `4detail-design.md`) alone were not enough to start implementing. So we asked an AI to read them and list the gaps. The missing parts were things that other chapters took for granted, but that were not in the list of functions.
+Conclusion: all the missing functions and classes that we first found have been made. Only the items in "Undecided or not built" below remain. Reason: chapters 5 and 6 of `4backend-detail-design.md` now list the same things as the code.
 
-## Missing parts
+## Solved
 
-Six parts were missing. All of them have been added in the implementation.
+| Missing at that time | Now |
+| --- | --- |
+| The real fetching code (Scraper) | `scrapeArticles` and `ArticleSpider` in `infra/scraper.py`. It runs in a separate process |
+| A wiring function | `createRealDependencies` in `wiring.py` |
+| The app entry point | `createApp` in `main.py` and `runScheduler` in `run_scheduler.py` |
+| The inside of the scheduler | `scheduler/scheduler.py`. The time is set by the environment variable `SCHEDULE_CRON`. We do not split the function |
+| Loading settings | `loadSettings` in `infra/settings.py` |
+| Chapter 6 (input and output types) was not finished | We filled in chapter 6 to match the types in `models.py` |
+| How to decide the article ID | A hash of the URL (`parseArticle` in `infra/scraper.py`). Reason: sites do not give an article ID |
+| The type when one of the three fields is empty in GET | An exception (`ValueError`). The API returns 500 (see "Article list API" in `2system-design.md`) |
+| The name of the AI function | We renamed `summarizeByGemini` to `summarizeText`. Reason: the old name did not match the requirement "we can switch to Claude Haiku". `connectGminiAPI` stays as it is, because it is inside `infra` |
+| The times in the table | Only `fetched_at` (fetch time) and `summarized_at` (summary time). We do not keep a publish time |
 
-| Missing | Content | What we did |
-| --- | --- | --- |
-| The real fetching code | Code that gets the article of a URL with Scrapy | Added in `infra/scraper.py` |
-| A wiring function | A function that collects the real database, AI, and fetching code and gives them to the handler | Added in `wiring.py` |
-| The app entry point | The place that creates the FastAPI app and registers the routes | Added in `main.py` |
-| The scheduled run | Runs fetching and summarizing at the time from the settings | Added in `scheduler/scheduler.py` and `run_scheduler.py`. But the part that runs it automatically is not in the Docker setup yet |
-| Loading settings | Reads the API key, the database URL, and the run time from `.env` | Added in `infra/settings.py` |
-| Who holds the AI connection | Who keeps the client after connecting | `connectGminiAPI` now returns the connected client |
+## Undecided or not built
 
-## Gaps in the design, and later decisions
+- Automatic run at 8:00 every morning: the backend container has no cron, so we run `run_scheduler.py` by hand. Reason: the requirement "every morning at 8:00" does not work now.
+- How to register the URLs to fetch (the `fetch_site` table): there is no way to put them in, so we have to INSERT them by hand.
+- Splitting when there are many items (see "How many can we handle?" in `2system-design.md`) is undecided.
+- `docs-JA/未決定.md`, which `.github/workflows/cd.yml` refers to, does not exist.
 
-Some input and output types were blank. Now the shapes of the data are defined in `domain/models.py`, and `api/api.py` and others are written to match them.
+## Priority
 
-Some table definitions were unclear. In the implementation, the article table has the fetch time and the summary time. It does not have a publish time, because we cannot always get it from a site.
+1. The automatic run at 8:00 every morning
+2. How to register the URLs to fetch
 
-The article id is a value calculated from the article URL (a SHA-256 hash). It is the key to find duplicates.
-
-When one of the three fields of the list is empty, it is treated as an error (an exception), and the API returns HTTP 500.
-
-The summarize function `summarizeByGemini` has "Gemini" in its name. This does not match the requirement "we can switch to Claude Haiku". The model name is kept in one constant, `GEMINI_MODEL` in `infra/connectAI.py`, so there is only one place to change when we change the model. We have not decided yet whether to rename the function to a general name such as `summarize`.
-
-## Still undecided
-
-We have not decided whether to split the summarizing work when there are many articles. Now the program checks all articles one by one.
-
-## The order we fixed the design
-
-At that time, we decided the types first. Next, we added the fetching code and the wiring function to the function list. Last, we decided how to handle errors. When these three were decided, we could go to the test-writing step (Red in `5how-to-code.md`).
+Reason: without 1 and 2, the app cannot collect articles by itself.

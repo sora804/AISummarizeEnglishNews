@@ -20,11 +20,10 @@ The system handles four areas.
 - title (not null)
 - fetchedBody (the fetched body, not null)
 - summarizedBody (the summary, may be empty)
-- published at
 - fetched at
 - summarized at
 
-There is a memo: "constrain so that only one column is filled in". The meaning is not explained in `docs-JA`, so it is undecided (`6missing-functions.md` also lists it as unclear).
+We do not keep a published time. Reason: the list only needs the newest-first order by fetched time. id, title, and fetchedBody also cannot be an empty string.
 
 ## Get
 The flow for delivering articles to readers.
@@ -33,12 +32,20 @@ The flow for delivering articles to readers.
 3. The set of three fields is passed to the API.
 4. On success, the API passes the three items to the frontend.
 
+### Role of the frontend
+- It only shows the summaries to readers. Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
+- It receives only three items from the API: id, title, and summarizedBody.
+- If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
+
 ## Async processing
 The flow that fetches and summarizes automatically at a fixed time (8:00).
 
 1. **Start**
    - A function starts at 8:00. The time 8:00 must not be hard-coded (see also "Things forbidden to hard-code" at the end).
-   - For the scheduler, we use supercronic (a cron for containers) in tests, and cron in production. We use separate functions for test and production.
+   - For the scheduler, we use supercronic (a cron for containers) in tests, and cron in production.
+   - We do not use separate functions. The time is set on the cron side (the environment variable `SCHEDULE_CRON`), and cron calls `run_scheduler.py`. Reason: the difference in time can be expressed by a setting.
+   - Current status: the backend container starts only the API (uvicorn), and cron is not installed. Fetching and summarizing run only when someone runs `run_scheduler.py` by hand.
+   - Current status: how to put URLs into the fetchSite table is undecided. We have to INSERT them by hand.
 2. **Fetch (Scrapy is used here)**
    - Take the rows of the fetchSite table one by one, and fetch each site with Scrapy.
    - On error, write it to the log and finish. Return to the handler (the function that manages the order of processing) and take the next URL.
@@ -67,7 +74,7 @@ The flow that fetches and summarizes automatically at a fixed time (8:00).
 Not doing it. Reason: we will change it later, to expose the weak points of our own design.
 
 ## Docker and containers
-- What we prepare: Dockerfile, compose.yaml, .dockerignore
+- What we prepare: Dockerfile, docker-compose.yml, .dockerignore
 - We prepare separate containers for Python, Next.js, and PostgreSQL.
 - Reason: we want to unify startup, so we prepare all three.
 
@@ -159,6 +166,19 @@ The Ruff lint is limited to the basic rules (syntax, unused imports, import orde
 - A GET method is needed.
 - PUT and similar methods are probably not needed.
 - We do not create summarize and similar APIs.
+- The frontend calls only GET. Reason: this is a read-only app, and only the scheduled job of the backend updates the data.
+
+### Article list API (the agreement between backend and frontend. When you change one side, change this too)
+| Item | Content |
+|---|---|
+| Request | `GET /articles` (no arguments) |
+| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string }, ...]` Newest first, up to 20 items. An empty array when there are 0 items |
+| Failure (500) | When one of the three fields is empty. `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
+| Address | The environment variable `API_BASE_URL`. If it is not set, `http://localhost:8000` for local development. In Docker, `http://backend:8000` |
+
+How the frontend receives it:
+- Anything other than 200 is treated as an error, and the screen shows a fixed error message.
+- If even one article does not have all three fields, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
 
 # Things forbidden to upload to GitHub
 - .env
@@ -167,3 +187,4 @@ The Ruff lint is limited to the basic rules (syntax, unused imports, import orde
 # Things forbidden to hard-code
 - Time
 - API keys
+- The URL of the backend API, used by the frontend. Reason: it changes in each environment.

@@ -20,6 +20,7 @@ postgreSQL
 ## 外部スケジューラ（非同期）
 テスト用： コンテナ向けcronの supercronic
 本番：   cron
+現状：どちらも未導入。run_scheduler.py を手動で実行している
 
 
 ## scraping

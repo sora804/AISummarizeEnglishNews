@@ -22,7 +22,7 @@ We use **PostgreSQL**.
 
 ### Scheduling
 
-To run the program at a fixed time, we use cron. In tests, we use supercronic, a cron that is easy to use inside containers. In production, we use normal cron.
+To run the program at a fixed time, we use cron. In tests, we use supercronic, a cron that is easy to use inside containers. In production, we use normal cron. Today, we use neither of them. We run `run_scheduler.py` by hand.
 
 ### Scraping (getting articles from web pages)
 
@@ -38,7 +38,7 @@ We compared these five ways.
 
 ### AI
 
-We use the **Gemini API** (Google's AI), called from the official library `google-genai`. So that we can change the AI later, the code that calls the AI is kept separate from other code (`4detail-design.md`).
+We use the **Gemini API** (Google's AI), called from the official library `google-genai`. So that we can change the AI later, the code that calls the AI is kept separate from other code (`4backend-detail-design.md`).
 
 ## Current status
 

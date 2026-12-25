@@ -28,7 +28,7 @@ select = ["E4", "E7", "E9", "F", "I", "PLR0913", "PLR2004"]
 [tool.ruff.lint.pylint]
 max-args = 3
 
-# テストは「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4detail-design.md 5章)。
+# テストは「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4backend-detail-design.md 5章)。
 # pythonpath: テストから domain.xxx のように import するため。
 [tool.pytest.ini_options]
 pythonpath = ["."]

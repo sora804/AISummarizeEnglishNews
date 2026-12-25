@@ -28,7 +28,7 @@ Please see the docs for the requirements and the design.
 | `1requirements.md` | Current problems, functional and non-functional requirements (timing of fetching and summarizing, etc.) |
 | `2system-design.md` | Domain, tables, flow from fetching to summarizing, API, Docker |
 | `3techstack.md` | Languages and libraries we use, and why |
-| `4detail-design.md` | Detailed design (function input and output, dependency rules, diagrams) |
+| `4backend-detail-design.md` | Detailed design (function input and output, dependency rules, diagrams) |
 | `5how-to-code.md` | How to write code |
 | `6missing-functions.md` | Functions and classes that the design was missing, and notes |
 
@@ -40,7 +40,7 @@ See the docs for details.
 
 ## Where the design is
 
-All of it is in `docs-EN/4detail-design.md`.
+All of it is in `docs-EN/4backend-detail-design.md`.
 
 | Chapter | What we designed |
 | --- | --- |

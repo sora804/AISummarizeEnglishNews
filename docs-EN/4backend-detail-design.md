@@ -1,0 +1,418 @@
+# Detailed design
+
+What this file covers: how the program is built inside. For the backend and the frontend, it covers how the directories are divided, the dependency rules, the list of functions with their inputs and outputs, and the test policy. The readers are people who read or change the code of this app.
+
+## Design ideas
+
+The center of the design is to separate "business decisions" from "talking to the outside". A business decision is, for example, "may we save this article?" or "should we summarize this article?". Talking to the outside means using the database, the Gemini API, Scrapy, and FastAPI.
+
+The reason: we may want to replace outside parts later. For example, when we change the AI from Gemini to another one, we do not want to change the business decisions. This idea comes from a design method called Domain-Driven Design (DDD).
+
+Conclusion: we write tests first (TDD). The handler (the function that manages the order of processing) calls fetching and summarizing in order. The AI and the fetching can be replaced. Reason: this follows "the handler manages everything" and "do not write the AI call in other functions (changeability)" in `2system-design.md`, and "write tests" in `CLAUDE.md`. How we work is in `5how-to-code.md`.
+
+# Backend
+
+## 1. System context diagram
+
+A diagram with only the people and external services outside the system. We drew it to check first what the system connects to. Readers use the system, the scheduler (cron) runs the system, and the system connects to overseas news sites and the Gemini API.
+
+```mermaid
+flowchart LR
+    reader[読者] --> system[AISummarizeEnglishNews]
+    scheduler[cron / supercronic] --> system
+    system --> sites[海外ニュースサイト]
+    system --> gemini[Gemini API]
+```
+
+## 2. Dependency diagram (container diagram)
+
+There are three containers (`3techstack.md`, and the Docker section of `2system-design.md`). Reason: to unify startup. A reader opens the Next.js screen, the screen calls the FastAPI API, and the API reads articles from the database. The other Python process (the handler and cron) calls the news sites and the Gemini API, and writes the results to the database.
+
+```mermaid
+flowchart LR
+    reader[読者] --> web[nextjs]
+    web --> api[python: FastAPI]
+    cron[python: ハンドラー + cron] --> db[(postgreSQL)]
+    api --> db
+    cron --> sites[ニュースサイト]
+    cron --> gemini[Gemini API]
+```
+
+## 3. Directory structure
+
+A test file with test functions is put in the same directory as the file it tests. The file name is `original_file_name_test.py`. For example, the test of `services/services.py` is `services/services_test.py`.
+
+```
+backend/
+  main.py          Start of FastAPI. Registers the routers
+  wiring.py        Collects the real infra (the place for assembling. Rule 2 of chapter 4)
+  run_scheduler.py Entry of cron. Reads the settings, prepares the tables, and runs scheduler
+api/
+  api.py        HTTP requests, the data to send, and so on
+scheduler/
+  scheduler.py cron
+------------
+services/
+  services.py Handlers, the order of processing, and so on
+  dependencies.py A group of the outside parts the handlers use (HandlerDependencies)
+
+------------
+domain/
+  models.py   The shapes of data such as articles, and the contracts of outside parts (ArticleRepository, Summarizer, Scraper)
+  HTTPreq.py What to decide in the GET part
+  fetch.py    What do we fetch? Business decisions
+  summarize.py   (Not written)
+    
+------------
+infra/
+  db.py Only database operations
+  connectAI.py Only the connection to the Gemini API
+  scraper.py  Only the part that fetches articles with Scrapy
+  settings.py Only the part that reads settings from .env and environment variables
+```
+
+## 4. Dependency rules
+
+"A depends on B" means that A's code reads and uses B's code. Conclusion: the arrows point `api`, `scheduler` → `services` → `domain` ← `infra`. `domain` does not depend on any other directory.
+
+Reason: to protect the business decisions (`domain`) from changes in the DB, Gemini, Scrapy, and FastAPI. When we want to change the AI (a concern), we do not need to change `domain`.
+
+```mermaid
+flowchart TD
+    api[api] --> services[services]
+    scheduler[scheduler] --> services
+    services --> domain[domain]
+    infra[infra] --> domain
+```
+
+| Directory | Role | May depend on | Must not depend on |
+| --- | --- | --- | --- |
+| `api` | Receives HTTP, and decides the shape of the returned data | `services` | `domain`, `infra` |
+| `scheduler` | Starts at 8:00 (cron) | `services` | `domain`, `infra` |
+| `services` | Handlers. Decide the order of processing | `domain` | `api`, `scheduler`, `infra` |
+| `domain` | Business decisions | None | All others |
+| `infra` | Only the connections to the outside: DB, Gemini API, Scrapy, and so on | `domain` | `api`, `scheduler`, `services` |
+| Start-up part (`main.py`, `wiring.py`, `run_scheduler.py`) | Assembles the parts and starts. No decisions are written here | `api`, `scheduler`, `services`, `infra` | None (no other directory calls it) |
+
+Rules:
+1. `domain` does not import FastAPI, Scrapy, google-genai, or a DB driver. Reason: so that the tests of business decisions do not break when we replace an outside part.
+2. Only the start-up part (`wiring.py`, called from `main.py` and `run_scheduler.py`) gives the real `infra` objects to `services` (assembling). Reason: to keep the assembling in one place and keep the direction of dependency.
+3. `api` and `scheduler` do not contain business decisions. They only call `services`. Reason: so that the same processing can be used from both HTTP and cron.
+4. `infra` modules do not call each other (`db.py` does not call `connectAI.py`). Reason: to keep the connections to the outside independent.
+5. We find violations with tests. For example, we write a test that checks the imports of `domain` (`domain/dependency_rule_test.py`). Reason: not to depend only on people's attention.
+
+## 5. Classes and functions we prepare
+
+Tests are put in the same directory as each file, as `original_file_name_test.py` (chapter 3). The name of a test function is `name_of_the_tested_function_test`. But if one test function for both the success and error cases would be over 100 lines, or is not suitable for another reason, we use `name_of_the_tested_function_success_test` or `name_of_the_tested_function_error_test`. If this rule cannot be followed, or if it would break `CLAUDE.md`, we do not need to follow it.
+
+```
+backend/api/api.py
+  getRouter                 Makes a router that has GET /articles
+
+backend/main.py
+  createApp                 Makes the FastAPI app and registers the router
+
+backend/wiring.py
+  createRealDependencies    Collects the real infra (wiring is done only in the start-up part)
+
+backend/run_scheduler.py
+  runScheduler              Entry started by cron. Reads the settings, prepares the tables, and runs scheduler
+
+backend/scheduler/scheduler.py
+  scheduler                 Reads the URLs to fetch and runs fetchHandler (the time is a setting on the cron side)
+  buildCrontabLine          Makes one line of crontab. The time comes from the settings
+---------------------------------------
+backend/services/dependencies.py
+  HandlerDependencies       A group of outside parts (repository, scraper, summarizer)
+
+backend/services/services.py
+  getHandler                Takes the newest 20, checks the three fields, and returns them
+  fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler
+  fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
+  saveArticleIfNew          Saves an article if it is new
+  summarizeHandler          Summarizes and saves the articles that have no summary, one by one
+  summarizeArticle          Summarizes and saves one article
+---------------------------------------
+backend/domain/models.py
+  Article                   An article (id, title, fetchedBody, summarizedBody)
+  SummarizedItem            The three fields returned by GET (id, title, summarizedBody)
+  ArticleRepository         The contract of DB operations (infra/db.py satisfies it)
+  Summarizer                The contract of summarizing (infra/connectAI.py satisfies it)
+  Scraper                   The contract of fetching (infra/scraper.py satisfies it)
+
+backend/domain/HTTPreq.py
+  getRule                   Checks that all three fields returned by GET are not empty
+
+backend/domain/fetch.py
+  fetchRule                 Decides whether a fetched article may be saved
+
+backend/domain/summarize.py
+  summarizeRule             Decides whether an article should be summarized
+---------------------------------------
+backend/infra/db.py
+  connectDatabase           Connects to the DB
+  CreateTable               Creates the tables if they do not exist
+  getFetchURL               Returns the list of URLs to fetch
+  saveArticle               Saves an article
+  getArticle                Gets one article by id
+  getArticleIds             Returns the ids of all articles
+  saveSummarizedItem        Saves the summary and the translated title
+  getSummarizedItem         Gets the three fields, newest first
+
+backend/infra/connectAI.py
+  connectGminiAPI           Only connects to the Gemini API
+  summarizeText             Asks for a summary. Calls connectGminiAPI first
+  parseSummaryResponse      Takes the translated title and the summary out of the Gemini response
+
+backend/infra/scraper.py
+  parseArticle              Makes one article from a fetched page
+  ArticleSpider             The Scrapy class for fetching. parse takes articles out of the page
+  runSpider                 Fetches one URL with Scrapy
+  scrapeArticles            Runs Scrapy in a separate process and gets the articles of a URL
+
+backend/infra/settings.py
+  Settings                  The settings (geminiApiKey, databaseUrl, scheduleCron)
+  loadSettings              Reads the settings from .env and environment variables
+```
+
+## 6. Input and output (types) of the functions
+
+Types of the classes:
+```
+Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
+SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
+ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)
+Summarizer           (backend/domain/models.py)  Same shape as summarizeText
+Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
+HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
+Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
+```
+
+For talking to the outside (`ArticleRepository`, `Summarizer`, `Scraper`), we decide only the shape, as a "window". The business code uses the outside through this window. So in tests, we can pass fake parts instead of the real ones.
+
+How to read: after `functionName(argumentName: type, ...) -> return type`, the next line says what happens on failure. The order and range are the same as chapter 5. Reason: so that the number of functions does not differ between the two chapters.
+```
+backend/api/api.py
+  getRouter(dependencies)     (dependencies: HandlerDependencies) -> APIRouter
+                              Makes a router that has GET /articles. The API agreement is "Article list API" in 2system-design.md
+                              Success: 200 and an array of {id, title, summarizedBody} (newest first, up to 20)
+                              Failure: 500 and {"detail": "internal error"} (no internal details are returned; they go to the log)
+
+backend/main.py
+  createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
+
+backend/wiring.py
+  createRealDependencies()    () -> HandlerDependencies
+
+backend/run_scheduler.py
+  runScheduler()              () -> None
+                              If the settings or the DB preparation fail, an exception is raised (so that it stays in the cron log)
+
+backend/scheduler/scheduler.py
+  scheduler(dependencies)     (dependencies: HandlerDependencies) -> None
+                              Failures are written to the log, and no exception goes outside
+  buildCrontabLine(schedule, command)
+                              (schedule: str, command: str) -> str
+                              ValueError if the cron expression does not have 5 fields, or if command is empty
+---------------------------------------
+backend/services/services.py
+  getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
+                              The newest 20. ValueError if any of the three fields is empty. DB errors are passed on as they are
+  fetchHandler(urls, dependencies)
+                              (urls: list[str], dependencies: HandlerDependencies) -> None
+                              A failure of one item is recorded and we go to the next. No exception goes outside. When done, it calls summarizeHandler
+  fetchUrl(url, dependencies)
+                              (url: str, dependencies: HandlerDependencies) -> None
+                              A failure is recorded and it ends
+  saveArticleIfNew(article, dependencies)
+                              (article: Article, dependencies: HandlerDependencies) -> None
+                              An article that is a duplicate or has an empty field is not saved. A failure is recorded and it ends
+  summarizeHandler(dependencies)
+                              (dependencies: HandlerDependencies) -> None
+                              A failure of one item is recorded and we go to the next. No exception goes outside
+  summarizeArticle(articleId, dependencies)
+                              (articleId: str, dependencies: HandlerDependencies) -> None
+                              Does nothing for an article that should not be summarized. A failure is recorded and it ends
+---------------------------------------
+backend/domain/HTTPreq.py
+  getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
+                              Checks that all three fields are not empty. ValueError if even one is empty
+
+backend/domain/fetch.py
+  fetchRule(scrapedArticle, existingArticle)
+                              (scrapedArticle: Article, existingArticle: Article | None) -> bool
+                              True if it may be saved. False if the id is a duplicate, or if the title or body is empty
+
+backend/domain/summarize.py
+  summarizeRule(article)      (article: Article) -> bool
+                              True if it should be summarized. False if it is already summarized, or if the title or body is empty
+---------------------------------------
+backend/infra/db.py
+  connectDatabase()           () -> psycopg.Connection
+                              Error if the environment variable DATABASE_URL is missing
+  CreateTable()               () -> None
+                              Creates the tables if they do not exist
+  getFetchURL()               () -> list[str]
+                              The list of URLs to fetch
+  saveArticle(article)        (article: Article) -> None
+                              Error if the same id already exists
+  getArticle(articleId)       (articleId: str) -> Article | None
+                              None if it does not exist
+  getArticleIds()             () -> list[str]
+  saveSummarizedItem(item)    (item: SummarizedItem) -> None
+                              LookupError if there is no row for the id
+  getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
+                              Newest first. It does not check for empty fields (the check is getRule in domain)
+
+backend/infra/connectAI.py
+  connectGminiAPI()           () -> genai.Client
+                              Error if the API key (environment variable) is missing
+  summarizeText(fetchedTitle, fetchedBody)
+                              (fetchedTitle: str, fetchedBody: str) -> tuple[str, str]
+                              Returns (translatedTitle, summarizedBody). ValueError before calling the API if the input is empty
+  parseSummaryResponse(responseText)
+                              (responseText: str) -> tuple[str, str]
+                              ValueError if it is not JSON, or if a field is missing
+
+backend/infra/scraper.py
+  parseArticle(response)      (response: Response) -> Article
+                              An empty string if the title or body cannot be found (domain decides whether to save)
+  ArticleSpider(url)          __init__(url: str) / parse(response: Response) -> yields one article dictionary
+  runSpider(url)              (url: str) -> list[dict]
+                              Can be called only once per process
+  scrapeArticles(url)         (url: str) -> list[Article]
+                              An exception if fetching fails
+
+backend/infra/settings.py
+  loadSettings()              () -> Settings
+                              ValueError if a required environment variable is missing
+```
+
+## 7. Scrapy part
+
+- The Spider receives the URL as an argument. We do not write the URL inside the Spider. Reason: so that it still works when we add more sites.
+- The settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce the load on the sites, and to put numbers in constants. `robots.txt` is a file where a site says which parts we may fetch.
+- If we call it from FastAPI, we run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If cron starts it, this problem does not happen.
+
+## 8. Order of working with TDD
+
+We make each function in this order: "write a test (it fails) → make it pass with minimal code → clean up". Reason: if we decide the input and output first, the types in this document become the tests as they are.
+
+Rules for tests:
+- Write both success cases and failure cases (`CLAUDE.md`).
+- Tests do not call the real Gemini API or external sites. Reason: it costs money, and the result changes every time.
+- The DB is `news_test`. Reason: not to break the production data.
+- Check the behavior seen from outside (input and output). Do not check the order of internal calls. Reason: so that tests do not break easily when we change the implementation.
+
+# Frontend
+
+## 1. Directory structure
+
+A test file is put in the same directory as the file it tests. The file name is `original_file_name_test.tsx` (or `.ts`), the same rule as the backend. Reason: to have one rule and avoid confusion.
+
+```
+frontend/
+app/
+  layout.tsx          The frame common to all screens (the HTML skeleton)
+  page.tsx            The article list screen. Only places components (only assembles the screen)
+------------
+components/
+  ArticleList.tsx     Gets articles from lib and places the cards. It also shows the display for 0 articles and for errors
+  ArticleCard.tsx     Shows one article (title and summarizedBody). It does not call the API
+------------
+lib/
+  articles.ts         Calls the backend API (GET) and checks the three fields for empty values. Only API communication and checking the received values
+```
+
+How the roles are divided (reason: as with api / domain / infra of the backend, we divide by the reason for change):
+- app: which screen shows what. It does not know the inside of the display parts
+- components: how to show articles. It leaves the exchange with the API to lib
+- lib: how to talk to the API. It does not know how the screen looks
+
+## 2. Dependency rules
+
+Conclusion: the arrows point `app` → `components` → `lib`. `lib` does not depend on any other directory.
+
+Reason: to keep the effect of an API change (URL, fields) only inside `lib`, and not to break the communication code when we change the screen.
+
+```mermaid
+flowchart TD
+    app[app] --> components[components]
+    components --> lib[lib]
+```
+
+| Directory | Role | May depend on | Must not depend on |
+| --- | --- | --- | --- |
+| `app` | Assembles the screen | `components` | `lib` |
+| `components` | Display. Only `ArticleList` calls `lib` to get articles | `lib` | `app` |
+| `lib` | API communication and checking the received values | None | `app`, `components`, React, Next.js |
+
+Rules:
+1. `lib` does not import React or Next.js. Reason: so that the tests of communication and checking do not break when we change the display parts.
+2. Only `lib/articles.ts` calls the backend with `fetch`. Reason: to keep the URL and the checks in one place, so API changes are easy to handle.
+3. `ArticleCard` imports only the type (`Article`) from `lib`, and does not call functions. Reason: so that the display part can be tested only with the data we pass.
+4. `app` does not fetch or shape data. Reason: not to mix assembling the screen with handling the data.
+5. The API URL is taken only through `getApiBaseUrl`, and is not written in the code (see "Things forbidden to hard-code" in `2system-design.md`). Reason: it changes in each environment.
+6. We find violations with tests. For example, we write a test that checks the imports of `lib`. Reason: not to depend only on people's attention.
+
+## 3. Components and functions we prepare
+
+Tests are put in the same directory as each file, as `original_file_name_test.tsx` (or `.ts`) (chapter 1). The name of a test function is `name_of_the_tested_function_test` (the same rule as the backend).
+
+```
+frontend/app/layout.tsx
+  RootLayout            The HTML skeleton common to all screens (not tested. Reason: it is only a frame for the look, and has no decisions)
+
+frontend/app/page.tsx
+  Home                  Shows a heading and places ArticleList. Shows "Loading" while fetching
+---------------------------------------
+frontend/components/ArticleList.tsx
+  ArticleList           Gets articles from lib and passes them to ArticleListView. Shows an error message if fetching fails
+  ArticleListView       Makes a list from an array of articles. Shows a guide message for 0 articles. It does not fetch
+
+frontend/components/ArticleCard.tsx
+  ArticleCard           Shows one article (title and summarizedBody)
+---------------------------------------
+frontend/lib/articles.ts
+  getApiBaseUrl         Returns the address. The environment variable API_BASE_URL, or the default value if it is not set
+  fetchArticles         Calls GET /articles of the backend. Only communication
+  parseArticles         Makes an array of articles from the response. An exception if even one item is invalid
+  isArticle             Checks that one item has all three fields as non-empty strings
+```
+
+The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
+
+## 4. Input and output (types) of the functions
+
+We write them to match the type in the code (`Article` in `lib/articles.ts`). For the API agreement (URL, success and failure responses), see "Article list API" in `2system-design.md`. `fetchArticles` and `parseArticles` here follow that agreement. Reason: so that they do not differ from the backend.
+
+```
+frontend/app/page.tsx
+  Home()                      () -> JSX.Element
+
+frontend/components/ArticleList.tsx
+  ArticleList()               () -> Promise<JSX.Element>
+                              If fetching fails, it does not throw. It returns an element with an error message (details are not shown on the screen; they go to the log)
+  ArticleListView(props)      ({ articles: Article[] }) -> JSX.Element
+                              If articles is empty, it returns an element with a guide message
+
+frontend/components/ArticleCard.tsx
+  ArticleCard(props)          ({ article: Article }) -> JSX.Element
+---------------------------------------
+frontend/lib/articles.ts
+  type Article                { id: string, title: string, summarizedBody: string }
+
+  getApiBaseUrl()             () -> string
+  fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
+                              An exception if the HTTP status is not 2xx
+  parseArticles(data)         (data: unknown) -> Article[]
+                              An exception if it is not an array, or if even one item is invalid
+  isArticle(item)             (item: unknown) -> item is Article
+                              true if all three fields are non-empty strings
+```
+
+Why we use `unknown`: we do not know what an API response contains until we run the program. We check it with `isArticle` and `parseArticles` before we treat it as `Article`.
+
+## 5. Order of working with TDD
+
+Not written (in `docs-JA`, this is only a heading with no content). For a general explanation of how we work, see `5how-to-code.md`.

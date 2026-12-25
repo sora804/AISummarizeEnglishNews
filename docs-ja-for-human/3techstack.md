@@ -22,7 +22,7 @@ Web フレームワークは、Django と Flask と比べて、FastAPI に決め
 
 ### 定期実行
 
-決まった時刻にプログラムを動かすために、cron を使います。テストでは、コンテナの中で使いやすい cron である supercronic を使い、本番では、通常の cron を使います。
+決まった時刻にプログラムを動かすために、cron を使います。テストでは、コンテナの中で使いやすい cron である supercronic を使い、本番では、通常の cron を使います。現状は、どちらも導入していません。`run_scheduler.py` を手動で実行しています。
 
 ### スクレイピング(Web ページから記事を取得する)
 
@@ -38,7 +38,7 @@ Web フレームワークは、Django と Flask と比べて、FastAPI に決め
 
 ### AI との連携
 
-**Gemini API**(Google の AI)を使い、公式のライブラリ `google-genai` から呼び出します。AI を後から替えられるように、AI を呼ぶ部分は、他の処理から切り離して作ります(`4detail-design.md`)。
+**Gemini API**(Google の AI)を使い、公式のライブラリ `google-genai` から呼び出します。AI を後から替えられるように、AI を呼ぶ部分は、他の処理から切り離して作ります(`4backend-detail-design.md`)。
 
 ## 現在の状況
 

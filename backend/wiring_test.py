@@ -18,4 +18,4 @@ def createRealDependencies_error_test():
     # 本物を渡すだけで、接続や取得はまだ行わない(呼ぶまで外部に触れない)
     assert callable(dependencies.repository.getArticle)
     assert callable(dependencies.scraper.scrapeArticles)
-    assert callable(dependencies.summarizer.summarizeByGemini)
+    assert callable(dependencies.summarizer.summarizeText)

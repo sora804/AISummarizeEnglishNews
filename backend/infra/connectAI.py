@@ -23,7 +23,7 @@ def connectGminiAPI() -> genai.Client:
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
-def summarizeByGemini(fetchedTitle: str, fetchedBody: str) -> tuple[str, str]:
+def summarizeText(fetchedTitle: str, fetchedBody: str) -> tuple[str, str]:
     """
     Geminiに日本語の翻訳題名と要約を依頼する(最初に connectGminiAPI を呼ぶ)
     @param fetchedTitle: 英語の題名

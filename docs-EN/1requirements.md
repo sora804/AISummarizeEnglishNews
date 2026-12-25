@@ -38,7 +38,28 @@ We have an idea that a logged-in user can choose which sites are shown first. Th
 
 ### Screen
 
-The screen is simple. A list of summaries is enough.
+The screen is simple. The goal of this app is to reduce the effort of reading long text, so we do not want users to get lost in the operations.
+
+#### Screens we build now
+
+| Screen | What the user can do | Login |
+|---|---|---|
+| Article list | Read the Japanese summaries, newest first | Not needed |
+
+#### Ideas for the future
+
+| Screen | What the user can do | Login |
+|---|---|---|
+| Login | Log in or sign up | Not needed |
+| Settings | Choose which sites are shown first | Needed |
+
+We do not build login now (see `2system-design.md` for the reason). So we do not build the login and settings screens either.
+
+#### Policy
+
+- One purpose per screen. Reason: to keep it simple.
+- The list shows the summary first. Reason: to remove the effort of reading long articles.
+- Anyone can view the list. Reason: the answer to "who can view" is "anyone".
 
 ## Non-functional requirements
 
