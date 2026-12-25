@@ -14,7 +14,7 @@ We write tests first to decide the specification in a form that can be run. In t
 
 We write a test for a feature that does not exist yet, and confirm that the test fails. We confirm the failure to avoid a wrong test that always passes.
 
-In this step, we write the tests for all functions. The function under test is an empty function that has only the arguments and the return value written in `4backend-detail-design.md`. We do not write the body yet.
+In this step, we write the tests for all functions. The function under test is an empty function that has only the arguments and the return value written in `4detail-design.md`. We do not write the body yet.
 
 ### Green (make the tests pass)
 
@@ -30,4 +30,4 @@ In this project, a person always checks the result before the next step. Concret
 
 ## Related test rules
 
-The detailed rules for tests (write both success and failure cases, do not call real external services, and so on) are in "8. Test policy" of `4backend-detail-design.md`.
+The detailed rules for tests (write both success and failure cases, do not call real external services, and so on) are in "8. Test policy" of `4detail-design.md`.

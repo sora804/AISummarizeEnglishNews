@@ -22,7 +22,7 @@ Web フレームワークは、Django と Flask と比べて、FastAPI に決め
 
 ### 定期実行
 
-決まった時刻にプログラムを動かすために、cron を使います。テストでは、コンテナの中で使いやすい cron である supercronic を使い、本番では、通常の cron を使います。現状は、どちらも導入していません。`run_scheduler.py` を手動で実行しています。
+決まった時刻にプログラムを動かします。テストでは、コンテナの中で使いやすい cron である supercronic を使います。本番では、Cloud Scheduler が Cloud Run Jobs を起動します。理由: Cloud Run は常駐プロセスを持たず、サーバー内の cron が使えないためです。現状は、どちらも導入していません。`run_scheduler.py` を手動で実行しています。
 
 ### スクレイピング(Web ページから記事を取得する)
 
@@ -38,7 +38,19 @@ Web フレームワークは、Django と Flask と比べて、FastAPI に決め
 
 ### AI との連携
 
-**Gemini API**(Google の AI)を使い、公式のライブラリ `google-genai` から呼び出します。AI を後から替えられるように、AI を呼ぶ部分は、他の処理から切り離して作ります(`4backend-detail-design.md`)。
+**Gemini API**(Google の AI)を使い、公式のライブラリ `google-genai` から呼び出します。AI を後から替えられるように、AI を呼ぶ部分は、他の処理から切り離して作ります(`4detail-design.md`)。
+
+### ホスティング(動かす場所)
+
+**Google Cloud の Cloud Run** に決めました。理由: 使った分だけの課金で、予算0円に合いやすいためです。
+
+- backend の API: Cloud Run サービス
+- 毎朝8時の取得・要約: Cloud Run Jobs(`run_scheduler.py` を実行)を、Cloud Scheduler が起動する
+- DB(PostgreSQL): Cloud SQL に決めました。理由: 同じ Google Cloud 内で、Cloud Run から安全に接続できるためです。注意: 無料枠がなく、常時費用がかかります(予算0円の方針とは合いません)。最小構成にして、費用を見て見直します。
+- frontend(Next.js): Cloud Run サービス。API とは別のサービスにする。理由: 変更とスケールを分けるため。
+- ローカル開発の db コンテナは、そのまま使う(Cloud SQL は本番のみ)。
+- リージョン: ベルギー(`europe-west1`)に決めました。全サービス(Cloud Run、Cloud SQL、Artifact Registry、Cloud Scheduler)で揃えます。注意: 日本から遠く、通信が少し遅くなります(読むだけのアプリなので許容します)。
+- 詳細は `CIandCD.md` の CD にあります。
 
 ## 現在の状況
 

@@ -28,7 +28,8 @@ From `3techstack.md`.
 - DB: PostgreSQL
 - Fetching: Scrapy
 - AI: Gemini API (the official library google-genai)
-- Scheduling: supercronic in tests, cron in production
+- Scheduling: supercronic in tests; in production, Cloud Scheduler starts Cloud Run Jobs
+- Hosting: Cloud Run on Google Cloud, and Cloud SQL for the DB (`3techstack.md`)
 - Containers: one Docker container each for Python, Next.js, and PostgreSQL
 
 ## Reading order
@@ -38,9 +39,10 @@ From `3techstack.md`.
 | `1requirements.md` | Current problems, requirements, functional and non-functional requirements |
 | `2system-design.md` | Domain, tables, the flow from fetching to summarizing, Docker, CI, API |
 | `3techstack.md` | Languages and libraries we use, and why we chose them |
-| `4backend-detail-design.md` | For the backend and the frontend: diagrams, directory structure, dependency rules, the list of functions and types, the TDD order |
+| `4detail-design.md` | For the backend and the frontend: diagrams, directory structure, dependency rules, the list of functions and types, the TDD order |
 | `5how-to-code.md` | How we do TDD (Red, Green, Refactor) |
-| `6missing-functions.md` | How the gaps in the design were solved, and what is undecided or not built |
+| `CIandCD.md` | The design of CI (automatic tests) and CD (automatic deploy) |
+| `仕様漏れ.md` | The list of gaps and mismatches in the specification, and their priority |
 
 ## Progress
 

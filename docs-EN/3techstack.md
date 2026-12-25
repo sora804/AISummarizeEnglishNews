@@ -22,7 +22,7 @@ We use **PostgreSQL**.
 
 ### Scheduling
 
-To run the program at a fixed time, we use cron. In tests, we use supercronic, a cron that is easy to use inside containers. In production, we use normal cron. Today, we use neither of them. We run `run_scheduler.py` by hand.
+We run the program at a fixed time. In tests, we use supercronic, a cron that is easy to use inside containers. In production, Cloud Scheduler starts Cloud Run Jobs. Reason: Cloud Run has no always-running process, so a cron inside the server cannot be used. Today, we use neither of them. We run `run_scheduler.py` by hand.
 
 ### Scraping (getting articles from web pages)
 
@@ -38,7 +38,19 @@ We compared these five ways.
 
 ### AI
 
-We use the **Gemini API** (Google's AI), called from the official library `google-genai`. So that we can change the AI later, the code that calls the AI is kept separate from other code (`4backend-detail-design.md`).
+We use the **Gemini API** (Google's AI), called from the official library `google-genai`. So that we can change the AI later, the code that calls the AI is kept separate from other code (`4detail-design.md`).
+
+### Hosting (where the app runs)
+
+We chose **Cloud Run on Google Cloud**. Reason: we pay only for what we use, so it fits a budget of zero.
+
+- The backend API: a Cloud Run service
+- The fetching and summarizing at 8:00 every morning: Cloud Run Jobs (they run `run_scheduler.py`), started by Cloud Scheduler
+- The DB (PostgreSQL): we chose Cloud SQL. Reason: it is inside the same Google Cloud, and Cloud Run can connect to it safely. Note: it has no free quota and always costs money (this does not fit the budget of zero). We will use the smallest setup and review it after we see the cost.
+- The frontend (Next.js): a Cloud Run service, separate from the API. Reason: to separate changes and scaling.
+- The `db` container for local development is used as it is (Cloud SQL is only for production).
+- Region: we chose Belgium (`europe-west1`). All services (Cloud Run, Cloud SQL, Artifact Registry, Cloud Scheduler) use the same region. Note: it is far from Japan, so communication is a little slower (this is allowed, because the app is read-only).
+- Details are in the CD part of `CIandCD.md`.
 
 ## Current status
 

@@ -28,7 +28,8 @@
 - DB: PostgreSQL
 - 取得: Scrapy
 - AI連携: Gemini API(公式ライブラリ google-genai)
-- 定期実行: テストは supercronic、本番は cron
+- 定期実行: テストは supercronic、本番は Cloud Scheduler が Cloud Run Jobs を起動する
+- ホスティング: Google Cloud の Cloud Run、DB は Cloud SQL(`3techstack.md`)
 - コンテナ: Python、Next.js、PostgreSQL をそれぞれ Docker で用意する
 
 ## 読む順番
@@ -38,9 +39,10 @@
 | `1requirements.md` | 現状の課題、要求、機能要件、非機能要件 |
 | `2system-design.md` | ドメイン、テーブル、取得から要約までの流れ、Docker、CI、API |
 | `3techstack.md` | 使う言語・ライブラリと、選んだ理由 |
-| `4backend-detail-design.md` | backend と frontend の、図、ディレクトリ構成、依存ルール、関数一覧と型、TDDの順番 |
+| `4detail-design.md` | backend と frontend の、図、ディレクトリ構成、依存ルール、関数一覧と型、TDDの順番 |
 | `5how-to-code.md` | TDD(Red・Green・Refactor)の進め方 |
-| `6missing-functions.md` | 設計書に足りなかったものの解決状況と、未決・未実装 |
+| `CIandCD.md` | CI(自動テスト)と CD(自動デプロイ)の設計 |
+| `仕様漏れ.md` | 仕様の漏れ・食い違いの一覧と、優先順位 |
 
 ## 進捗
 
