@@ -37,7 +37,7 @@ flowchart LR
 
 ```
 backend/
-  main.py          FastAPIの起動部。ルーターを登録する
+  main.py          FastAPIの起動部。テーブルを用意し、ルーターを登録する
   wiring.py        本物のinfraをまとめる（組み立てる場所。4章ルール2）
   run_scheduler.py cronの入口。設定を読み、テーブルを用意して scheduler を動かす
 api/
@@ -103,6 +103,7 @@ backend/api/api.py
 
 backend/main.py
   createApp                 FastAPIアプリを作り、ルーターを登録する
+  createRealApp             テーブルを無ければ作り、本物のinfraで createApp を呼ぶ。`app = createRealApp()` が uvicorn の起動対象
 
 backend/wiring.py
   createRealDependencies    本物のinfraをまとめる（配線は起動部だけで行う）
@@ -190,6 +191,8 @@ backend/api/api.py
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
+  createRealApp()             () -> FastAPI
+                              テーブルが無ければ作る（何度呼んでも壊れない）。DBに接続できない、またはテーブルを作れなければ例外（起動を止める）
 
 backend/wiring.py
   createRealDependencies()    () -> HandlerDependencies
