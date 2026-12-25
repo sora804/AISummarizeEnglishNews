@@ -1,50 +1,107 @@
-# CD(雛形): バックエンドをVMへSSHでデプロイする。
-# なぜ雛形のみ: ホスティング先が未決定(docs-JA/未決定.md の2)で、動作確認できないため。
-# なぜ手動実行(workflow_dispatch)のみ: 未設定のまま push で自動実行されて失敗・誤デプロイするのを防ぐため。
-# ホスティングが決まったら、トリガーを push (main) に変えるか、CI成功後の実行に切り替える。
-name: CD (template)
+# CD: backend・frontend・毎朝8時のJobを Google Cloud の Cloud Run へ配置する。
+# なぜ手動実行(workflow_dispatch)のみ: Google Cloud 側の準備(docs-JA/CIandCD.md の「未決」)が済む前に、
+#   自動で動いて失敗・誤デプロイするのを防ぐため。準備後に on: workflow_run(CI成功後)へ切り替える。
+# uses: のアクションはコミットSHAで固定している(末尾コメントが版)。理由は ci.yml と同じ(タグの付け替えによる乗っ取りを防ぐため)。
+name: CD (Cloud Run)
 
 on:
   workflow_dispatch:
 
+# なぜ id-token: write: Workload Identity 連携で、Google Cloud への一時トークンを受け取るため(長く使える鍵を置かないため)。
 permissions:
   contents: read
+  id-token: write
 
-# なぜ同時実行を禁止: デプロイが重なるとファイルの転送や再起動が競合するため。
+# なぜ同時実行を禁止: 配置が重なると、版が競合するため。
 concurrency:
   group: deploy
   cancel-in-progress: false
 
+# 決定済みの値(docs-JA/3techstack.md)。環境ごとに変わる値は、下の vars.* (production環境の変数)に置く。
+env:
+  REGION: europe-west1
+  REPOSITORY: news-images
+  BACKEND_SERVICE: news-backend
+  FRONTEND_SERVICE: news-frontend
+  FETCH_JOB: news-fetch-job
+  # なぜ SHA: 同じ版のイメージを、API・Job・frontend で確実に指すため。
+  IMAGE_TAG: ${{ github.sha }}
+
 jobs:
-  deploy-backend:
+  deploy:
     runs-on: ubuntu-latest
-    # なぜenvironment: 秘密情報をproduction環境に閉じ込め、必要なら承認者を付けられるため。
+    # なぜタイムアウト: ハングや暴走で無料枠を使い切らないため(ci.yml と同じ)。
+    timeout-minutes: 20
+    # なぜenvironment: 変数・Secretsを production 環境に閉じ込め、必要なら承認者を付けられるため。
     environment: production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # 必要なSecrets(未設定): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY
-      # なぜSSH: 定期実行の常駐プロセスが要りサーバーレス不可のため、VMへ直接配置する想定(docs-JA/3techstack.md)。
-      - name: SSH鍵を準備
-        run: |
-          install -m 700 -d ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+      # 必要な変数(production環境): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT,
+      #   CLOUDSQL_INSTANCE(プロジェクト:リージョン:インスタンス名), SCHEDULE_CRON
+      - name: Google Cloud へ認証
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-      # TODO: 配置先パスとサービス名はホスティング決定後に確定する。
-      # DB(PostgreSQL)は配置先のサーバーで別に用意し、接続先は配置先の .env に書く(転送で上書きしないよう除外)。
-      # *.db の除外は、以前のSQLiteのファイルが残っていても転送・削除しないため。
-      - name: ソースを転送
-        run: |
-          rsync -az --delete \
-            --exclude '.venv' --exclude '*.db' --exclude '.env' \
-            -e "ssh -i ~/.ssh/id_deploy" \
-            backend/ "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:~/app/backend/"
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
-      - name: 依存を同期してサービスを再起動
-        run: |
-          ssh -i ~/.ssh/id_deploy "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "cd ~/app/backend && uv sync --frozen --no-dev && sudo systemctl restart aisummarizeenglishnews"
+      # なぜ configure-docker: Artifact Registry へ docker push するため。
+      - name: Artifact Registry へのログインを設定
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
 
-  # フロントのデプロイ先(Next.jsの無料ホスティング)は未確認のため、ここには置かない。
+      - name: イメージを作って送る
+        env:
+          IMAGE_BASE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}
+        run: |
+          docker build -t "${IMAGE_BASE}/backend:${IMAGE_TAG}" backend
+          docker build -t "${IMAGE_BASE}/frontend:${IMAGE_TAG}" frontend
+          docker push "${IMAGE_BASE}/backend:${IMAGE_TAG}"
+          docker push "${IMAGE_BASE}/frontend:${IMAGE_TAG}"
+
+      # なぜ Secret Manager: DB接続先とAPIキーを、イメージやリポジトリに入れないため。
+      # なぜ --add-cloudsql-instances: Cloud Run から Cloud SQL へ、Unixソケットで繋ぐため(DB を外部に公開しない)。
+      - name: backend(API)を配置
+        env:
+          IMAGE_BASE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}
+        run: |
+          gcloud run deploy "${BACKEND_SERVICE}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "${REGION}" \
+            --image "${IMAGE_BASE}/backend:${IMAGE_TAG}" \
+            --port 8000 --allow-unauthenticated \
+            --add-cloudsql-instances "${{ vars.CLOUDSQL_INSTANCE }}" \
+            --set-secrets "DATABASE_URL=DATABASE_URL:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest" \
+            --set-env-vars "SCHEDULE_CRON=${{ vars.SCHEDULE_CRON }}"
+
+      # なぜ同じイメージを使う: API と処理の版がずれないため。起動コマンドだけ run_scheduler.py に上書きする。
+      # なぜ create か update を選ぶ: Job が無い初回は update が失敗するため。
+      - name: 毎朝8時の処理(Cloud Run Jobs)を配置
+        env:
+          IMAGE_BASE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}
+        run: |
+          if gcloud run jobs describe "${FETCH_JOB}" --project "${{ vars.GCP_PROJECT_ID }}" --region "${REGION}" > /dev/null 2>&1; then
+            JOB_ACTION=update
+          else
+            JOB_ACTION=create
+          fi
+          gcloud run jobs "${JOB_ACTION}" "${FETCH_JOB}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "${REGION}" \
+            --image "${IMAGE_BASE}/backend:${IMAGE_TAG}" \
+            --command "uv" --args "run,--no-dev,python,run_scheduler.py" \
+            --set-cloudsql-instances "${{ vars.CLOUDSQL_INSTANCE }}" \
+            --set-secrets "DATABASE_URL=DATABASE_URL:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest" \
+            --set-env-vars "SCHEDULE_CRON=${{ vars.SCHEDULE_CRON }}"
+
+      # なぜ backend の URL を取得: frontend の API_BASE_URL に、本番の接続先を入れるため(コードに書かない)。
+      - name: frontend を配置
+        env:
+          IMAGE_BASE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}
+        run: |
+          BACKEND_URL="$(gcloud run services describe "${BACKEND_SERVICE}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "${REGION}" --format 'value(status.url)')"
+          gcloud run deploy "${FRONTEND_SERVICE}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "${REGION}" \
+            --image "${IMAGE_BASE}/frontend:${IMAGE_TAG}" \
+            --port 3000 --allow-unauthenticated \
+            --set-env-vars "API_BASE_URL=${BACKEND_URL}"

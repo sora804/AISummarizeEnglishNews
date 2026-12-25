@@ -58,9 +58,7 @@ class Summarizer(Protocol):
     要約の窓口。infra/connectAI.py のモジュールがこの形を満たす
     """
 
-    def summarizeText(
-        self, fetchedTitle: str, fetchedBody: str
-    ) -> tuple[str, str]: ...
+    def summarizeText(self, fetchedTitle: str, fetchedBody: str) -> tuple[str, str]: ...
 
 
 class Scraper(Protocol):
