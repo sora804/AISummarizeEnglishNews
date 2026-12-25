@@ -13,3 +13,6 @@ __pycache__/
 # Node
 node_modules/
 .next/
+
+# カバレッジの測定結果(pytest --cov が作る)
+.coverage

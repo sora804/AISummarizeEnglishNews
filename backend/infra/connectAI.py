@@ -43,6 +43,9 @@ def summarizeByGemini(fetchedTitle: str, fetchedBody: str) -> tuple[str, str]:
         config=types.GenerateContentConfig(response_mime_type="application/json"),
     )
 
+    # 応答に本文が無ければ(安全性の遮断など)、解析せずに拒否する
+    if response.text is None:
+        raise ValueError("response has no text")
     return parseSummaryResponse(response.text)
 
 

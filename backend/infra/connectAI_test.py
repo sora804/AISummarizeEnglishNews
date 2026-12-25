@@ -11,7 +11,7 @@ class FakeGeminiClient:
     Gemini APIの代用。応答は {"translatedTitle", "summarizedBody"} のJSON文字列とする
     """
 
-    def __init__(self, responseText: str) -> None:
+    def __init__(self, responseText: str | None) -> None:
         self.models = SimpleNamespace(
             generate_content=lambda **kwargs: SimpleNamespace(text=responseText)
         )
@@ -19,7 +19,7 @@ class FakeGeminiClient:
 
 @pytest.fixture
 def fakeGemini(monkeypatch):
-    def install(responseText: str) -> None:
+    def install(responseText: str | None) -> None:
         monkeypatch.setattr(
             connectAI.genai, "Client", lambda **kwargs: FakeGeminiClient(responseText)
         )
@@ -59,6 +59,11 @@ def summarizeByGemini_success_test(fakeGemini):
 def summarizeByGemini_error_test(fakeGemini):
     # 応答がJSONでなければ ValueError
     fakeGemini("JSONではない応答")
+    with pytest.raises(ValueError):
+        connectAI.summarizeByGemini("title", "body")
+
+    # 応答に本文が無ければ ValueError
+    fakeGemini(None)
     with pytest.raises(ValueError):
         connectAI.summarizeByGemini("title", "body")
 

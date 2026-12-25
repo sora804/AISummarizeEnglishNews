@@ -77,10 +77,15 @@ jobs:
       - name: 整形チェック (Ruff format)
         run: uv run ruff format --check .
 
+      # なぜmypy: 数値の場所に文字列を渡す、などの型の誤りを、動かさずに見つけるため。
+      - name: 型チェック (mypy)
+        run: uv run mypy .
+
       # テストが書かれたため、「テスト0件(終了コード5)を許容する」措置は外した。
       # テストが消えたり集められなくなったりしたときに、CIで気づけるようにするため。
-      - name: テスト (pytest)
-        run: uv run pytest
+      # なぜ--cov: 書き忘れたテストを、カバレッジの下限(pyproject.tomlのfail_under)で検出するため。
+      - name: テスト (pytest + カバレッジ)
+        run: uv run pytest --cov
 
   frontend:
     name: frontend (lint + build)
@@ -152,12 +157,41 @@ jobs:
         working-directory: frontend
         run: npm audit --audit-level=high
 
+  # なぜ別ジョブ: 自分たちのコードの脆弱性になりうる書き方を、lint・テストと切り離して見るため(依存ライブラリはauditが見る)。
+  # なぜjob単位でsecurity-events: write: 結果をGitHubのSecurityタブへ送るために必要で、他のjobには広げないため。
+  # なぜ言語を2つ: backendはPython、frontendはJavaScript/TypeScriptで書かれているため。
+  codeql:
+    name: codeql (code vulnerabilities)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
   # developでCIが全部成功したら、同じコミットをmainへ進める(fast-forwardのみ)。
-  # なぜneeds: lint・テスト・脆弱性監査のどれかが落ちたコミットをmainへ入れないため。
+  # なぜneeds: lint・テスト・脆弱性監査・コード解析のどれかが落ちたコミットをmainへ入れないため。
   # なぜpushイベントのdevelopに限定: PR(外部のコードを含み得る)や定期実行から書き込み権限のジョブを動かさないため。
   promote:
     name: promote (develop -> main)
-    needs: [backend, frontend, audit]
+    needs: [backend, frontend, audit, codeql]
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 5

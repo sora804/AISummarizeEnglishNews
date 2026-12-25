@@ -13,14 +13,20 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]
 
 # Ruffのlintは基本ルール(構文・未使用import・import順)に絞る。
 # なぜ: 既定の広いルールは、設計書の命名(HTTPreq等)やCLAUDE.mdの「ログはその場に書く」方針と衝突するため。
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I"]
+select = ["E4", "E7", "E9", "F", "I", "PLR0913", "PLR2004"]
+
+# CLAUDE.mdの「引数4つ以上の関数は禁止」を、引数3つまでとして検査する。
+[tool.ruff.lint.pylint]
+max-args = 3
 
 # テストは「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4detail-design.md 5章)。
 # pythonpath: テストから domain.xxx のように import するため。
@@ -28,3 +34,15 @@ select = ["E4", "E7", "E9", "F", "I"]
 pythonpath = ["."]
 python_files = ["*_test.py"]
 python_functions = ["*_test"]
+
+# カバレッジは、テスト自身(*_test.py)や仮想環境を数えず、製品コードだけを測る。
+# なぜ: テストコードは必ず実行されるので、数に入れると割合が実際より高く見えるため。
+[tool.coverage.run]
+source = ["."]
+omit = ["*_test.py", "conftest.py", ".venv/*"]
+
+# カバレッジの下限(暫定)。これを下回るとテストが失敗する。
+# なぜ80: 全コードにテストを書く方針で書き忘れを検出しつつ、起動用コードなどテストの価値が低い部分を許すため。
+# DBに繋がらない環境の実測は84%(DBのテストを除く)。実測が安定したら引き上げを検討する。
+[tool.coverage.report]
+fail_under = 80
