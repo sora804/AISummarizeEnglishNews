@@ -156,14 +156,16 @@ def deleteSummarizedBefore(cutoff: datetime) -> int:
 
 def getSummarizedItem(limit: int) -> list[SummarizedItem]:
     """
-    id, title, summarizedBodyを新しい順に取る
+    要約済みの記事の id, title, summarizedBody を新しい順に取る
     @param limit: 最大件数
-    @return: 3項目の一覧(空の項目の検査はしない)
+    @return: 3項目の一覧(未要約の行は含まない。空の項目の検査はしない)
     """
 
     with connectDatabase() as connection:
         rows = connection.execute(
-            "SELECT id, title, summarized_body FROM article ORDER BY fetched_at DESC LIMIT %s",
+            "SELECT id, title, summarized_body FROM article "
+            "WHERE summarized_body IS NOT NULL AND summarized_body <> '' "
+            "ORDER BY fetched_at DESC LIMIT %s",
             (limit,),
         ).fetchall()
     return [SummarizedItem(*row) for row in rows]

@@ -203,5 +203,18 @@ def getSummarizedItem_success_test(articleId):
     assert len(db.getSummarizedItem(1)) == 1  # 件数の上限を守る
 
 
+def getSummarizedItem_excludesUnsummarized_test(articleId):
+    unsummarizedId = f"{articleId}-unsummarized"
+    db.saveArticle(Article(articleId, "title", "body"))
+    db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
+    # 未要約(summarized_body が NULL)の記事
+    db.saveArticle(Article(unsummarizedId, "title", "body"))
+
+    ids = [item.id for item in db.getSummarizedItem(100)]
+
+    assert articleId in ids
+    assert unsummarizedId not in ids  # 未要約の記事は一覧に出さない
+
+
 def getSummarizedItem_error_test():
     assert db.getSummarizedItem(0) == []  # 0件を頼めば空

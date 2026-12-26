@@ -120,7 +120,7 @@ backend/services/dependencies.py
   HandlerDependencies       外部部品（repository, scraper, summarizer）のまとめ
 
 backend/services/services.py
-  getHandler                新しい順に20件を取り、id と title を検査して返す（要約が空の記事も含む）
+  getHandler                新しい順に20件を取り、3項目を検査して返す（要約済みの記事だけ）
   registerFetchSites        取得先URLの一覧（FETCH_SITE_URLS）と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
@@ -137,7 +137,7 @@ backend/domain/models.py
   Scraper                   取得の約束（infra/scraper.py が満たす）
 
 backend/domain/HTTPreq.py
-  getRule                   GETで返す id と title が非空か検査する（summarizedBody は空でもよい）
+  getRule                   GETで返す3項目が全て非空か検査する
 
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
@@ -162,7 +162,7 @@ backend/infra/db.py
   getArticleIds             全記事のidを返す
   saveSummarizedItem        要約と翻訳した題名を保存する
   deleteSummarizedBefore    要約日時が境目の時刻以前の行を削除する
-  getSummarizedItem         3項目を新しい順に取る（要約が空の記事も含む）
+  getSummarizedItem         3項目を新しい順に取る（要約済みの記事だけ）
 
 backend/infra/connectAI.py
   connectGminiAPI           geminiAPIと接続する部分のみ担当
@@ -187,7 +187,7 @@ backend/infra/settings.py
 クラスの型:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
-SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
+SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str }
 ArticleRepository    (backend/domain/models.py)  db.py の関数（getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem）と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
@@ -203,7 +203,7 @@ SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int。48
 backend/api/api.py
   getRouter(dependencies)     (dependencies: HandlerDependencies) -> APIRouter
                               GET /articles を持つルーターを作る。API の約束は 2system-design.md の「記事一覧API」
-                              成功: 200 と、{id, title, summarizedBody} の配列（新しい順に最大20件。summarizedBody は null もある）
+                              成功: 200 と、{id, title, summarizedBody} の配列（新しい順に最大20件。要約済みの記事だけ）
                               失敗: 500 と {"detail": "internal error"}（内部の詳細は返さず、logに残す）
 
 backend/main.py
@@ -227,7 +227,7 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              新しい順に20件。id か title に空があれば ValueError（summarizedBody の空は許す）。DBのエラーはそのまま伝える
+                              新しい順に20件。3項目に空があれば ValueError。DBのエラーはそのまま伝える
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               FETCH_SITE_URLS と同じになるよう、repository の replaceFetchURL を呼ぶ。失敗は例外のまま伝える
@@ -252,7 +252,7 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              id と title が非空か検査する。空が1つでもあれば ValueError。summarizedBody は検査しない（理由：要約待ち・要約失敗の記事を、一覧に残すため）
+                              3項目が全て非空か検査する。空が1つでもあれば ValueError（未要約の記事は getSummarizedItem が除くので、空があれば異常）
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -290,7 +290,7 @@ backend/infra/db.py
                               (cutoff: datetime) -> int
                               要約日時が cutoff 以前の行を削除し、消した件数を返す（1回で確定）。未要約の行は消さない。タイムゾーンが無ければ ValueError。失敗したら何も変えない
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
-                              新しい順。空の項目の検査はしない（検査は domain の getRule）
+                              新しい順。summarized_body が NULL でも空文字でもない行だけ（SQLで絞る。理由：未要約の行が LIMIT の枠を占めないため）。空の項目の検査はしない（検査は domain の getRule）
 
 backend/infra/connectAI.py
   connectGminiAPI()           () -> genai.Client
@@ -349,10 +349,10 @@ app/
 ------------
 components/
   ArticleList.tsx     lib から記事を取り、カードを並べる。記事が0件・エラーのときの表示もここ
-  ArticleCard.tsx     記事1件の表示（title と summarizedBody）。summarizedBody が null なら「要約中」と表示する。API は呼ばない
+  ArticleCard.tsx     記事1件の表示（title と summarizedBody）。API は呼ばない
 ------------
 lib/
-  articles.ts         backendのAPI（GET）を呼び、id と title の空チェックをする。API通信と受け取った値の検証のみ担当
+  articles.ts         backendのAPI（GET）を呼び、3項目の空チェックをする。API通信と受け取った値の検証のみ担当
 ```
 
 役割の分け方（理由: backendの api / domain / infra と同じく、変更の理由ごとに分けるため）:
@@ -400,13 +400,13 @@ frontend/components/ArticleList.tsx
   ArticleListView       記事の配列を一覧にする。0件なら案内文を出す。取得はしない
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           記事1件の表示（title と summarizedBody。null なら「要約中」）
+  ArticleCard           記事1件の表示（title と summarizedBody）
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         接続先URLを返す。環境変数 API_BASE_URL、なければ既定値
   fetchArticles         backend の GET /articles を呼ぶ。通信のみ担当
   parseArticles         応答を記事の配列にする。1件でも不正なら例外
-  isArticle             1件が、id と title が空でない文字列で、summarizedBody が文字列か null か調べる
+  isArticle             1件が、3項目とも空でない文字列か調べる
 ```
 
 ArticleList と ArticleListView を分ける理由: 取得（通信）と表示を分け、表示だけを、偽の記事でテストできるようにするため。
@@ -429,7 +429,7 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string | null }
+  type Article                { id: string, title: string, summarizedBody: string }
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -437,7 +437,7 @@ frontend/lib/articles.ts
   parseArticles(data)         (data: unknown) -> Article[]
                               配列でない、または不正な項目が1件でもあれば例外
   isArticle(item)             (item: unknown) -> item is Article
-                              id と title が空でない文字列で、summarizedBody が文字列か null なら true
+                              3項目とも、空でない文字列なら true
 ```
 
 `unknown` を使う理由: APIの応答は、実行するまで中身が分からないため。`isArticle` と `parseArticles` で確かめてから `Article` として扱う。
