@@ -91,13 +91,14 @@ Ruff の lint は、基本ルール(構文・未使用 import・import 順)に�
 
 CD は、検査を通ったコードを、自動で本番へ配置する仕組みです。
 
-結論: `.github/workflows/cd.yml` は雛形のみ。手動実行(`workflow_dispatch`)だけで、自動では動かない。
-理由: ホスティング先が未決定で、動作確認できないため。未設定のまま自動実行されて、失敗や誤デプロイが起きるのを防ぐ。
+結論: `.github/workflows/cd.yml` は、CI が成功すると自動で動く(`workflow_run`)。手動実行(`workflow_dispatch`)も残している。
+理由: 検査を通ったコードを、手作業なしで配置するため。手動は、失敗時の再実行用。
+注意: Google Cloud 側の準備(「未決」)が済むまでは、自動で動いても失敗する。
 
 ## 目的
 CI で検査済みのコードを、手作業なしで本番へ配置する。
 
-## 内容(`cd.yml` に実装済み。まだ一度も実行していない)
+## 内容(`cd.yml` に実装済み。Google Cloud 側の準備が済むまで、成功した実行はない)
 1. Google Cloud へ認証する(Workload Identity 連携。鍵を GitHub に置かない)
 2. backend のコンテナイメージを作り、Artifact Registry(イメージの保管場所)へ送る
 3. Cloud Run サービス(API)、Cloud Run サービス(frontend)、Cloud Run Jobs(毎朝8時の処理)を `gcloud` で更新する。frontend も同じ流れでイメージを作って送る
@@ -109,9 +110,10 @@ CI で検査済みのコードを、手作業なしで本番へ配置する。
 - 認証は Workload Identity 連携(理由: 長く使える秘密鍵を持たず、漏れても被害が出にくいため)
 - 設定値(プロジェクト ID、リージョンなど)は `production` 環境の変数に置く(理由: 環境ごとに変わるため)
 
-## 実行方法(今)
-GitHub の Actions タブで「CD (template)」を選び、「Run workflow」を押す。
-理由: 自動で動かさず、人が確認してから配置するため。ただし Google Cloud 側の準備が済むまでは失敗する。
+## 実行方法
+- 自動: `develop` へ push し、CI が全部成功すると動く。
+- 手動(再実行用): GitHub の Actions タブで「CD (Cloud Run)」を選び、「Run workflow」を押す。
+理由: 失敗したときに、コードを変えずにやり直せるようにするため。
 
 ## 安全のための設定
 - 外部アクション(`uses:`)はコミットの SHA で固定する(理由: CI と同じ。タグの付け替えによる乗っ取りを防ぐため)
@@ -124,7 +126,8 @@ GitHub の Actions タブで「CD (template)」を選び、「Run workflow」を
 
 - 方法: `on: workflow_run`(対象は CI。`completed` かつ `conclusion == success`、ブランチは `develop`)
 - `on: push`(main)にしない理由: `promote` は `GITHUB_TOKEN` で main へ push する。この push は、他のワークフローを起動しない(GitHub の仕様)ため、CD が動かない
-- `cd.yml` は手動のまま(理由: Google Cloud 側の準備が済む前に自動で動くと、毎回失敗するため。準備後に `workflow_run` へ切り替える)
+- `cd.yml` は `workflow_run` に切り替え済み。配置する版は、CI が検査したコミット(`workflow_run.head_sha`)(理由: `github.sha` は main の最新になり、検査した版とずれることがあるため)
+- 配置するのは、CI が成功し、`develop` への push で動いた実行だけ(理由: PR や定期実行、失敗した実行を配置しないため)
 
 ## 未決
 - Google Cloud 側の準備: プロジェクト、Artifact Registry、Workload Identity 連携、Cloud Scheduler
@@ -132,5 +135,4 @@ GitHub の Actions タブで「CD (template)」を選び、「Run workflow」を
 - Secret Manager に `DATABASE_URL` と `GEMINI_API_KEY` を登録する(名前は `cd.yml` と合わせる)
 - Cloud Scheduler の登録(毎朝8時、タイムゾーンは Asia/Tokyo、対象は `news-fetch-job`)。CD では作らない(理由: 一度作れば変わらず、配置のたびに作り直す必要がないため)
 - Cloud SQL の設定: インスタンスの大きさ、リージョン、接続方法(Cloud Run から Cloud SQL コネクタ経由)。無料枠がないので、費用の見積りが要る
-- `cd.yml` を `workflow_run` に切り替える時期(作り直し後)
 - frontend 用の Dockerfile を本番向けにする(Next.js の standalone 出力など)。`API_BASE_URL` に、本番の backend の URL を設定する

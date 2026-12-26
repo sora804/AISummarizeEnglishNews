@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 
 import psycopg
 
@@ -131,6 +132,26 @@ def saveSummarizedItem(item: SummarizedItem) -> None:
         # 更新された行が無ければ、idが存在しないのでエラーにする
         if cursor.rowcount == 0:
             raise LookupError(f"article not found: {item.id}")
+
+
+def deleteSummarizedBefore(cutoff: datetime) -> int:
+    """
+    要約日時が cutoff 以前の行を削除する(未要約の行は消さない)
+    @param cutoff: 境目の時刻(タイムゾーン付き)。この時刻以前に要約した行を消す
+    @return: 削除した件数。タイムゾーンが無ければ ValueError。失敗したら何も変えない
+    """
+
+    # タイムゾーンが無い時刻は、DB側でどの時刻とみなすかがあいまいなため、DBに触る前に断る
+    if cutoff.tzinfo is None:
+        raise ValueError("境目の時刻には、タイムゾーンが必要です")
+
+    # 要約済みで、要約日時が境目以前の行を消す。with文の中なので、1回で確定する
+    with connectDatabase() as connection:
+        cursor = connection.execute(
+            "DELETE FROM article WHERE summarized_at IS NOT NULL AND summarized_at <= %s",
+            (cutoff,),
+        )
+    return cursor.rowcount
 
 
 def getSummarizedItem(limit: int) -> list[SummarizedItem]:

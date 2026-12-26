@@ -1,8 +1,10 @@
 import logging
+from datetime import datetime, timezone
 
 from domain.fetch import FETCH_SITE_URLS, fetchRule
 from domain.HTTPreq import getRule
 from domain.models import ARTICLE_LIST_LIMIT, Article, SummarizedItem
+from domain.retention import getRetentionCutoff
 from domain.summarize import summarizeRule
 from services.dependencies import HandlerDependencies
 
@@ -37,7 +39,7 @@ def registerFetchSites(dependencies: HandlerDependencies) -> None:
 
 def fetchHandler(urls: list[str], dependencies: HandlerDependencies) -> None:
     """
-    URLを1つずつ取得して保存し、終わったら summarizeHandler を動かす
+    URLを1つずつ取得して保存し、終わったら summarizeHandler、deleteExpiredArticles の順に動かす
     @param urls: 取得先URLの一覧
     @param dependencies: 外部部品のまとめ
     @return: なし。1件の失敗は記録して次へ進み、例外は外に出さない
@@ -49,6 +51,9 @@ def fetchHandler(urls: list[str], dependencies: HandlerDependencies) -> None:
 
     # 取得が終わったら要約に進む
     summarizeHandler(dependencies)
+
+    # 取得や要約が失敗しても、最後に古い記事を消す
+    deleteExpiredArticles(dependencies, datetime.now(timezone.utc))
 
 
 def fetchUrl(url: str, dependencies: HandlerDependencies) -> None:
@@ -134,3 +139,22 @@ def summarizeArticle(articleId: str, dependencies: HandlerDependencies) -> None:
         )
     except Exception:
         logging.exception("要約に失敗しました: id=%s", articleId)
+
+
+def deleteExpiredArticles(dependencies: HandlerDependencies, now: datetime) -> None:
+    """
+    要約から SUMMARY_RETENTION_HOURS 時間以上たった記事を削除する
+    @param dependencies: 外部部品のまとめ
+    @param now: 実行時刻(タイムゾーン付き)
+    @return: なし。失敗は記録して終了し、例外は外に出さない
+    """
+
+    # 境目の時刻を求め、それ以前に要約した記事を消す。失敗したら記録して、次の実行でやり直す
+    try:
+        cutoff = getRetentionCutoff(now)
+        deletedCount = dependencies.repository.deleteSummarizedBefore(cutoff)
+        logging.info(
+            "古い記事を削除しました: %d件(要約日時が %s 以前)", deletedCount, cutoff
+        )
+    except Exception:
+        logging.exception("古い記事の削除に失敗しました")

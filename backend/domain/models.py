@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 # 一覧取得(GET)で返す記事の最大件数。設計書 2system-design.md「新しいのから20件」
@@ -51,6 +52,8 @@ class ArticleRepository(Protocol):
     def saveArticle(self, article: Article) -> None: ...
 
     def saveSummarizedItem(self, item: SummarizedItem) -> None: ...
+
+    def deleteSummarizedBefore(self, cutoff: datetime) -> int: ...
 
     def getSummarizedItem(self, limit: int) -> list[SummarizedItem]: ...
 

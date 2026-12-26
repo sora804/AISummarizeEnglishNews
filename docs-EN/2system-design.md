@@ -1,6 +1,6 @@
 # System design
 
-What this file covers: the domain, the database tables, how articles reach readers, how articles are collected and summarized, Docker, CI, the API, and the things that are forbidden. Requirements are in `1requirements.md`. The technologies are in `3techstack.md`.
+What this file covers: the domain, the database tables, how articles reach readers, how articles are collected and summarized, Docker, pointers to CI and CD, the API, and the things that are forbidden. Requirements are in `1requirements.md`. The technologies are in `3techstack.md`.
 
 # What is the domain
 The system handles four areas.
@@ -16,7 +16,7 @@ The system handles four areas.
 - url (the type is undecided. The constraints do not allow duplicates or empty strings)
 
 ### Registering the URLs to fetch
-The content of the fetchSite table is made the same as the list written in the code (the constant `FETCH_SITE_URLS`). This time the list has only BBC (`1requirements.md`).
+The content of the fetchSite table is made the same as the list written in the code (the constant `FETCH_SITE_URLS`). This time the list has only The Guardian (`1requirements.md`).
 
 Every time `run_scheduler.py` runs, right after the tables are created, the table is made the same as the list. We do not need to INSERT by hand.
 - A URL that is in the list but not in the table is added.
@@ -25,20 +25,24 @@ Every time `run_scheduler.py` runs, right after the tables are created, the tabl
 - Only the rows of fetchSite are deleted. Articles already saved are not deleted. Reason: to keep the saved articles and summaries in the list.
 - On failure, it stops with the exception as it is. The additions and deletions are committed together in one step. Reason: to avoid a state where only part of the change is done.
 
-This time the list (`FETCH_SITE_URLS`) has only one URL: `https://www.bbc.com/technology`. This is not an article. It is a page that lists articles.
+This time the list (`FETCH_SITE_URLS`) has only one URL: `https://www.theguardian.com/uk/business`. This is not an article. It is a page that lists articles.
 
 Reason: if we INSERT URLs by hand, every environment needs manual work, and production (Cloud SQL) needs it every time. If it is in the code, Git keeps the history, and every environment gets the same result.
 
-### Range to fetch (BBC technology)
+### Range to fetch (The Guardian UK business)
 - What we take: from the articles on the list page, those published within the last 24 hours (the constant `FETCH_WINDOW_HOURS = 24`).
 - How we count 24 hours: from the time of the run, back to 24 hours before. We compare the publication time and the run time with time zones attached. Reason: so that the difference between Japan time and UTC does not shift the result.
 - Flow: get the list page → collect the article URLs → get the page of each article → read the publication time and drop articles older than 24 hours → pass the rest to the existing flow (save, summarize).
 - The publication time is used only for the 24-hour check. It is not saved in the DB. Reason: we decided not to keep the publication time, and a list sorted by fetch time, newest first, is enough.
 - An article whose publication time cannot be read is skipped, not saved. It is written to the log. Reason: not to mix in articles that we cannot judge as within 24 hours.
-- The range is only the pages that are free to read. We follow `robots.txt` (`4detail-design.md`, chapter 7).
+- The range is only the pages that are free to read. We follow `robots.txt` (the file where a site says which pages may be fetched) (`4detail-design.md`, chapter 7). The robots.txt of The Guardian allows fetching the list page and the article pages (checked on 2026-12-27).
+- Shape of an article URL: `/<field>/<year>/<month>/<day>/<headline>` (example: `/business/2026/dec/26/...`). We collect only links of this shape as articles.
+- Pages we do not take: video (`video`), photo gallery (`gallery`), audio (`audio`), live updates (`live`), and picture (`picture`). If the URL has one of these segments, we skip it. Reason: they have no text to summarize, or their content keeps changing.
+- How to read the publication time: first `datePublished` in JSON-LD (article data embedded in the page); if it is missing, `article:published_time` in meta; last, `datetime` of the time tag. Reason: the time tag can show the update time. The JSON-LD of The Guardian is an array, so we also read inside the array.
 - Reason for dropping articles older than 24 hours: we run once every morning at 8:00 and take the previous day. This avoids fetching old articles again each time, and keeps the load on the sites and the AI cost low.
 - Note: if one day's run is missed, that day's articles cannot be fetched later (they are dropped after 24 hours). We accept the loss. We do not build a way to fetch them again.
-- Unchecked: how BBC pages are built (the shape of the article links, and where the publication time is written). We will check this on the real pages when we implement it. If BBC changes its page structure, fetching will fail.
+- Note: if The Guardian changes its page structure, fetching will fail.
+- Note: the list page also has links to articles outside business (for example, most-read articles). We take them too (because they are "on the page"). In the check on 2026-12-27, 13 of the 50 article links were business.
 - Duplicates are still judged by id (the hash of the URL). Even if we take 24 hours of articles every day, the same article is saved only once.
 
 **Article table** (articles and summaries)
@@ -54,7 +58,7 @@ We do not keep a published time. Reason: the list only needs the newest-first or
 ## Get
 The flow for delivering articles to readers.
 1. When a GET arrives at the API, fetch id, title, and summarizedBody from the Article table. Take the newest 20.
-2. Check that the three fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error.
+2. Check that id and title are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: this means the DB is broken. summarizedBody may be empty (null). Reason: to keep articles that wait for a summary, or whose summary failed, in the list (see "When summarizing fails" below).
 3. The set of three fields is passed to the API.
 4. On success, the API passes the three items to the frontend.
 
@@ -67,7 +71,7 @@ If the API cannot connect to the DB at start-up, or cannot create the tables, it
 
 ### Role of the frontend
 - It only shows the summaries to readers. Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
-- It receives only three items from the API: id, title, and summarizedBody.
+- It receives only three items from the API: id, title, and summarizedBody. An article whose summarizedBody is null is shown as "要約中" ("being summarized"). Reason: so that articles waiting for a summary, or whose summary failed, do not turn the whole list into an error.
 - If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
 
 ## Async processing
@@ -91,12 +95,52 @@ The flow that fetches and summarizes automatically at a fixed time (8:00).
 4. **Summarize**
    - The summarize function starts.
    - Take title and body from the Article table. How many items we can handle, and whether to split when there are many, are undecided.
-   - If an item already has a summary, skip it as an error and process the next item.
+   - If an item already has a summary, skip it as an error and process the next item. (For what happens when summarizing fails, see "When summarizing fails" below.)
    - Normalization and similar points will be decided after reading the DB design (a future task).
 5. **Gemini API part**
    - Put the data into the Gemini API. This processing must not be written inside other functions. Reason: for changeability.
    - What to do when a summary is duplicated (allow it and normalize?) is undecided.
    - Save the result to the Article table in the DB.
+
+### Deleting old articles
+We delete from the Article table the articles that were summarized 48 hours ago or more (the constant `SUMMARY_RETENTION_HOURS = 48`). This runs after summarizing in every run (at the end of `fetchHandler`).
+- Target: rows whose `summarized time` is at or before "48 hours before the run time". The boundary time is included.
+- Not a target: rows not yet summarized (the `summarized time` is empty). Reason: to keep articles that wait for a summary, or whose summary failed, so that they are tried again (see "When summarizing fails").
+- The basis is the `summarized time`, not the `fetched time`. Reason: the request says "summarized 48 hours ago or more".
+- We delete only rows of Article. We do not delete fetchSite.
+- Why they are not fetched again: we take only articles published within 24 hours (`FETCH_WINDOW_HOURS`), and an article that is 48 hours old is out of this range. A deleted article cannot slip through the duplicate check and be saved again.
+- Reason: to keep the DB small and to keep old articles out of the list.
+- Even if fetching or summarizing fails, the run goes on to the deletion. Reason: so that old articles do not pile up while fetching or summarizing keeps failing. Fetching and summarizing record one failure and go on to the next, so `fetchHandler` runs to the end.
+- If the deletion fails, we write it to the log and finish. We do not raise the exception. We try again in the next run. Reason: not to waste the results of fetching and summarizing because of a deletion failure.
+- Note: a deletion cannot be undone. The list (GET) is the newest 20, so normally it shows articles within 48 hours.
+
+### When summarizing fails (backend)
+Conclusion: an article that failed keeps an empty (null) summary. We record the failure in the log one article at a time, and go on to the next article. We do not stop the whole run. The next run (8:00 next morning) tries again automatically.
+Reason: so that one failure does not stop the summaries of other articles.
+
+Causes of failure (all are caught in `summarizeArticle`):
+| Cause | Where it happens | Example |
+|---|---|---|
+| Communication error with the Gemini API | `summarizeText` (`infra/connectAI.py`) | Connection lost, limit exceeded, wrong API key |
+| The response has no text | same as above | Blocked by the safety check |
+| The response has a wrong shape | `parseSummaryResponse` | Not JSON, or the title or summary field is missing |
+| The input is empty | `summarizeText` | The title or body is empty. We raise ValueError before calling the API (reason: not to waste money) |
+| Failure to save to the DB | `saveSummarizedItem` | Connection error, no row for the id |
+
+Flow when it fails:
+1. `summarizeArticle` catches the exception, whatever the cause, and records it with `logging.exception` (with the article id).
+2. We save nothing for that article. `summarized_body` stays null, and `title` stays in English.
+3. `summarizeHandler` goes on to summarize the next article. It does not raise an exception.
+4. In the run at 8:00 next morning, `summarizeHandler` checks all article ids, and `summarizeRule` makes the articles that are "not summarized" targets again. We need no new mechanism for the retry.
+
+How readers see it (plan B):
+- Articles with an empty summary are also included in `GET /articles`. The frontend shows an article whose `summarizedBody` is null as "要約中".
+- The whole list does not become an error. We return an error (500) only when id or title is empty (a DB problem).
+
+Undecided (reason: we need to see how it runs before we decide):
+- There is no retry limit. An article whose summary fails every time (for example, blocked by the safety check) calls Gemini every morning. We will decide whether to add a column that counts failures and set a limit.
+- There is no notice of failures. We cannot notice a failure unless we read the log.
+- We will decide whether to hide articles that stay "要約中" for a long time from the list.
 
 ### Concerns
 - Not this time: when a summary is poor and we want to redo it
@@ -124,13 +168,14 @@ CI (automatic tests) and CD (automatic deploy) have moved to `CIandCD.md`. Reaso
 | Item | Content |
 |---|---|
 | Request | `GET /articles` (no arguments) |
-| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string }, ...]` Newest first, up to 20 items. An empty array when there are 0 items |
-| Failure (500) | When one of the three fields is empty. `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
+| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string or null }, ...]` Newest first, up to 20 items. An empty array when there are 0 items. An article whose `summarizedBody` is null is waiting for a summary, or its summary failed. Then `title` stays in English |
+| Failure (500) | When `id` or `title` is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
 | Address | The environment variable `API_BASE_URL`. If it is not set, `http://localhost:8000` for local development. In Docker, `http://backend:8000` |
 
 How the frontend receives it:
 - Anything other than 200 is treated as an error, and the screen shows a fixed error message.
-- If even one article does not have all three fields, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
+- If even one article has an empty `id` or `title`, the whole response is treated as an error. Reason: so that we notice a DB problem.
+- An article whose `summarizedBody` is null is not an error. It is shown as "要約中". Reason: waiting for a summary and a failed summary are normal states.
 
 # Things forbidden to upload to GitHub
 - .env

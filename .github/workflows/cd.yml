@@ -1,10 +1,15 @@
 # CD: backend・frontend・毎朝8時のJobを Google Cloud の Cloud Run へ配置する。
-# なぜ手動実行(workflow_dispatch)のみ: Google Cloud 側の準備(docs-JA/CIandCD.md の「未決」)が済む前に、
-#   自動で動いて失敗・誤デプロイするのを防ぐため。準備後に on: workflow_run(CI成功後)へ切り替える。
+# なぜ workflow_run: CI(lint・テスト・脆弱性検査・promote)が全部成功したコミットだけを配置するため。
+#   on: push(main)にしない理由: promote は GITHUB_TOKEN で main へ push し、この push は他のワークフローを起動しないため。
+# なぜ workflow_dispatch も残す: 失敗したときや、手で配置し直したいときに、人が実行できるようにするため。
+# 注意: Google Cloud 側の準備(docs-JA/CIandCD.md の「未決」、GCP_SETUP.md)が済むまでは、毎回失敗する。
 # uses: のアクションはコミットSHAで固定している(末尾コメントが版)。理由は ci.yml と同じ(タグの付け替えによる乗っ取りを防ぐため)。
 name: CD (Cloud Run)
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
 
 # なぜ id-token: write: Workload Identity 連携で、Google Cloud への一時トークンを受け取るため(長く使える鍵を置かないため)。
@@ -25,10 +30,17 @@ env:
   FRONTEND_SERVICE: news-frontend
   FETCH_JOB: news-fetch-job
   # なぜ SHA: 同じ版のイメージを、API・Job・frontend で確実に指すため。
-  IMAGE_TAG: ${{ github.sha }}
+  # workflow_run の github.sha は main の最新になるため、CIが検査したコミット(head_sha)を使う。手動実行は github.sha。
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
   deploy:
+    # なぜこの条件: CIが成功し、develop への push で動いた実行だけを配置するため(PR・定期実行・失敗した実行は配置しない)。手動実行は常に通す。
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'develop')
     runs-on: ubuntu-latest
     # なぜタイムアウト: ハングや暴走で無料枠を使い切らないため(ci.yml と同じ)。
     timeout-minutes: 20
@@ -36,6 +48,8 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.IMAGE_TAG }}
 
       # 必要な変数(production環境): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT,
       #   CLOUDSQL_INSTANCE(プロジェクト:リージョン:インスタンス名), SCHEDULE_CRON

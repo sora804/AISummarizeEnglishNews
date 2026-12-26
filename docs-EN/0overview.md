@@ -11,7 +11,7 @@ Whether we plan real production use: not written. But the view limit is planned 
 ## Scope
 
 In scope (`1requirements.md`):
-- Fetching the free part of overseas news sites (US and UK: BBC, CNN, Reuters, Financial Times, Bloomberg, Al Jazeera English)
+- Fetching the free part of overseas news sites (US and UK: BBC, CNN, Reuters, Financial Times, Bloomberg, Al Jazeera English). In this version, we actually fetch only The Guardian UK business (BBC was dropped because its `robots.txt` forbids Scrapy)
 - Saving the fetched articles and the Japanese summaries made by AI (Gemini at first) in the DB
 - A list screen of summaries (kept simple)
 

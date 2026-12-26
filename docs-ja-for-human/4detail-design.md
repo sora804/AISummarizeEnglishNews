@@ -62,6 +62,7 @@ domain/
   HTTPreq.py getの部分で判断すること
   fetch.py    どんなものを取る?業務判断。取得先URLの一覧(FETCH_SITE_URLS)もここ
   summarize.py   (未記載)
+  retention.py  どの記事を古いとして消すか。業務判断
     
 ------------
 infra/
@@ -127,13 +128,14 @@ backend/services/dependencies.py
   HandlerDependencies       外部部品(repository, scraper, summarizer)のまとめ
 
 backend/services/services.py
-  getHandler                新しい順に20件を取り、3項目を検査して返す
+  getHandler                新しい順に20件を取り、id と title を検査して返す(要約が空の記事も含む)
   registerFetchSites        取得先URLの一覧(FETCH_SITE_URLS)と同じになるよう、fetchSiteテーブルを更新する
-  fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler を動かす
+  fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
   saveArticleIfNew          記事が新しければ保存する
   summarizeHandler          未要約の記事を1件ずつ要約して保存する
   summarizeArticle          1件の記事を要約して保存する
+  deleteExpiredArticles     要約から48時間以上たった記事を削除する
 ---------------------------------------
 backend/domain/models.py
   Article                   記事(id, title, fetchedBody, summarizedBody)
@@ -143,16 +145,20 @@ backend/domain/models.py
   Scraper                   取得の約束(infra/scraper.py が満たす)
 
 backend/domain/HTTPreq.py
-  getRule                   GETで返す3項目が全て非空か検査する
+  getRule                   GETで返す id と title が非空か検査する(summarizedBody は空でもよい)
 
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
   isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
-  FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は BBC のみ
+  FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は The Guardian のみ
   FETCH_WINDOW_HOURS        取る記事の範囲(時間)。24
 
 backend/domain/summarize.py
   summarizeRule             記事を要約すべきか判断する
+
+backend/domain/retention.py
+  getRetentionCutoff        実行時刻から、削除の境目の時刻(48時間前)を求める
+  SUMMARY_RETENTION_HOURS   要約後に残す時間。48
 ---------------------------------------
 backend/infra/db.py
   connectDatabase           DBに接続する
@@ -163,7 +169,8 @@ backend/infra/db.py
   getArticle                idで記事を1件取る
   getArticleIds             全記事のidを返す
   saveSummarizedItem        要約と翻訳した題名を保存する
-  getSummarizedItem         3項目を新しい順に取る
+  deleteSummarizedBefore    要約日時が境目の時刻以前の行を削除する
+  getSummarizedItem         3項目を新しい順に取る(要約が空の記事も含む)
 
 backend/infra/connectAI.py
   connectGminiAPI           geminiAPIと接続する部分のみ担当
@@ -189,13 +196,14 @@ backend/infra/settings.py
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
-ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)と同じ形
+ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem)と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
-FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は BBC のみ(`https://www.bbc.com/technology`。記事ではなく一覧ページ)
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は The Guardian のみ(`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ)
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
+SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int。48
 ```
 
 外部とのやり取り(`ArticleRepository`、`Summarizer`、`Scraper`)は、「窓口」として形だけを決めています。業務のコードは、この窓口を通して外部を使います。そのため、テストでは、本物の代わりに偽物の部品を渡せます。
@@ -229,13 +237,13 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              新しい順に20件。3項目に空があれば ValueError。DBのエラーはそのまま伝える
+                              新しい順に20件。id か title に空があれば ValueError(summarizedBody の空は許す)。DBのエラーはそのまま伝える
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               FETCH_SITE_URLS と同じになるよう、repository の replaceFetchURL を呼ぶ。失敗は例外のまま伝える
   fetchHandler(urls, dependencies)
                               (urls: list[str], dependencies: HandlerDependencies) -> None
-                              1件の失敗は記録して次へ進み、例外は外に出さない。終わったら summarizeHandler を呼ぶ
+                              1件の失敗は記録して次へ進み、例外は外に出さない。取得や要約が失敗しても、終わったら summarizeHandler、deleteExpiredArticles の順に必ず呼ぶ
   fetchUrl(url, dependencies)
                               (url: str, dependencies: HandlerDependencies) -> None
                               失敗は記録して終了する
@@ -247,11 +255,14 @@ backend/services/services.py
                               1件の失敗は記録して次へ進み、例外は外に出さない
   summarizeArticle(articleId, dependencies)
                               (articleId: str, dependencies: HandlerDependencies) -> None
-                              要約すべきでない記事は何もしない。失敗は記録して終了する
+                              要約すべきでない記事は何もしない。失敗(Gemini の通信・遮断・応答の形・保存)は記録して終了する。記事は要約が空のまま残り、翌朝の実行で再び対象になる(`2system-design.md` の「要約に失敗したとき」)
+  deleteExpiredArticles(dependencies, now)
+                              (dependencies: HandlerDependencies, now: datetime) -> None
+                              getRetentionCutoff(now) 以前に要約した記事を、repository の deleteSummarizedBefore で削除する。消した件数を log に残す。失敗は記録して終了し、例外は外に出さない(`2system-design.md` の「古い記事の削除」)
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              3項目が全て非空か検査する。空が1つでもあれば ValueError
+                              id と title が非空か検査する。空が1つでもあれば ValueError。summarizedBody は検査しない(理由: 要約待ち・要約失敗の記事を、一覧に残すため)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -264,6 +275,10 @@ backend/domain/fetch.py
 backend/domain/summarize.py
   summarizeRule(article)      (article: Article) -> bool
                               要約すべきなら True。要約済み、または title・本文が空なら False
+
+backend/domain/retention.py
+  getRetentionCutoff(now)     (now: datetime) -> datetime
+                              now の SUMMARY_RETENTION_HOURS 時間前。タイムゾーンが付いていなければ ValueError
 ---------------------------------------
 backend/infra/db.py
   connectDatabase()           () -> psycopg.Connection
@@ -281,6 +296,9 @@ backend/infra/db.py
   getArticleIds()             () -> list[str]
   saveSummarizedItem(item)    (item: SummarizedItem) -> None
                               id の行が無ければ LookupError
+  deleteSummarizedBefore(cutoff)
+                              (cutoff: datetime) -> int
+                              要約日時が cutoff 以前の行を削除し、消した件数を返す(1回で確定)。未要約の行は消さない。タイムゾーンが無ければ ValueError。失敗したら何も変えない
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
                               新しい順。空の項目の検査はしない(検査は domain の getRule)
 
@@ -315,7 +333,9 @@ backend/infra/settings.py
 ## 7. Scrapy 部分
 
 - Spider は URL を引数で受け取る。URL を Spider に固定で書かない。理由: サイトが増えても使えるようにするため。
-- 渡す URL は、記事の一覧ページ。Spider は、一覧ページの記事リンクをたどって、記事ごとのページを取得する(BBC technology。`2system-design.md` の「取得の範囲」)。
+- 渡す URL は、記事の一覧ページ。Spider は、一覧ページの記事リンクをたどって、記事ごとのページを取得する(The Guardian UK business。`2system-design.md` の「取得の範囲」)。
+- 記事のURLの形は定数 `ARTICLE_PATH_PATTERN`、取らないページの区切りは定数 `NON_ARTICLE_PATH_SEGMENTS`(`infra/scraper.py`)。
+- 別プロセスの出力(JSON)は、ASCII だけで書く。理由: 親プロセスと文字コードが違う環境(Windows)でも、読み取りに失敗しないため。
 - 設定は定数(`RETRY_TIMES`、`DOWNLOAD_DELAY`、`ROBOTSTXT_OBEY = True`)。理由: 取得先の負荷を抑え、数値を定数にするため。`robots.txt` とは、サイトが「取得してよい範囲」を示すファイルのこと。
 - FastAPI から呼ぶ場合は、別プロセスで実行する。理由: Scrapy は Twisted の reactor を使い、同じプロセスでは再起動できないため。cron から起動するなら、この問題は起きない。
 
@@ -343,10 +363,10 @@ app/
 ------------
 components/
   ArticleList.tsx     lib から記事を取り、カードを並べる。記事が0件・エラーのときの表示もここ
-  ArticleCard.tsx     記事1件の表示(title と summarizedBody)。API は呼ばない
+  ArticleCard.tsx     記事1件の表示(title と summarizedBody)。summarizedBody が null なら「要約中」と表示する。API は呼ばない
 ------------
 lib/
-  articles.ts         backendのAPI(GET)を呼び、3項目の空チェックをする。API通信と受け取った値の検証のみ担当
+  articles.ts         backendのAPI(GET)を呼び、id と title の空チェックをする。API通信と受け取った値の検証のみ担当
 ```
 
 役割の分け方(理由: backend の api / domain / infra と同じく、変更の理由ごとに分けるため):
@@ -396,13 +416,13 @@ frontend/components/ArticleList.tsx
   ArticleListView       記事の配列を一覧にする。0件なら案内文を出す。取得はしない
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           記事1件の表示(title と summarizedBody)
+  ArticleCard           記事1件の表示(title と summarizedBody。null なら「要約中」)
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         接続先URLを返す。環境変数 API_BASE_URL、なければ既定値
   fetchArticles         backend の GET /articles を呼ぶ。通信のみ担当
   parseArticles         応答を記事の配列にする。1件でも不正なら例外
-  isArticle             1件が、3項目とも空でない文字列か調べる
+  isArticle             1件が、id と title が空でない文字列で、summarizedBody が文字列か null か調べる
 ```
 
 `ArticleList` と `ArticleListView` を分ける理由: 取得(通信)と表示を分け、表示だけを、偽の記事でテストできるようにするためです。
@@ -425,7 +445,7 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string }
+  type Article                { id: string, title: string, summarizedBody: string | null }
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -433,7 +453,7 @@ frontend/lib/articles.ts
   parseArticles(data)         (data: unknown) -> Article[]
                               配列でない、または不正な項目が1件でもあれば例外
   isArticle(item)             (item: unknown) -> item is Article
-                              3項目とも、空でない文字列なら true
+                              id と title が空でない文字列で、summarizedBody が文字列か null なら true
 ```
 
 `unknown` を使う理由: API の応答は、実行するまで中身が分からないためです。`isArticle` と `parseArticles` で確かめてから `Article` として扱います。

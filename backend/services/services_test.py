@@ -1,8 +1,11 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from domain.fetch import FETCH_SITE_URLS
 from domain.models import ARTICLE_LIST_LIMIT, Article
 from services.services import (
+    deleteExpiredArticles,
     fetchHandler,
     getHandler,
     registerFetchSites,
@@ -12,6 +15,7 @@ from services.services import (
 URL_A = "https://a.example"
 URL_B = "https://b.example"
 URL_FAILING = "https://failing.example"
+NOW = datetime(2026, 12, 27, 8, 0, tzinfo=timezone.utc)
 
 
 def getHandler_success_test(dependencies, repository):
@@ -62,7 +66,7 @@ def fetchHandler_error_test(dependencies, repository, scraper):
         Article("1", "t1", "b1"),
     ]
     # 準備: 取得に失敗するURLの次に、新しい記事のURLがある
-    scraper.failingUrls.add(URL_FAILING)
+    dependencies.scraper.failingUrls.add(URL_FAILING)
     scraper.articlesByUrl[URL_B] = [Article("2", "t2", "b2")]
 
     fetchHandler([URL_FAILING, URL_A, URL_B], dependencies)
@@ -93,7 +97,7 @@ def summarizeHandler_error_test(dependencies, repository, summarizer):
     repository.articles["done"] = Article("done", "t0", "b0", "既存の要約")
     repository.articles["bad"] = Article("bad", "bad", "b1")
     repository.articles["good"] = Article("good", "good", "b2")
-    summarizer.failingTitles.add("bad")
+    dependencies.summarizer.failingTitles.add("bad")
 
     summarizeHandler(dependencies)
 
@@ -101,6 +105,68 @@ def summarizeHandler_error_test(dependencies, repository, summarizer):
     assert repository.articles["done"].summarizedBody == "既存の要約"
     assert repository.articles["bad"].summarizedBody is None
     assert repository.articles["good"].summarizedBody == "要約:b2"
+
+
+def addSummarizedArticle(repository, articleId, summarizedAt):
+    # 指定の時刻に要約した記事を、代用DBに入れる
+    repository.articles[articleId] = Article(articleId, "題名", "body", "要約")
+    repository.summarizedAt[articleId] = summarizedAt
+
+
+def deleteExpiredArticles_success_test(dependencies, repository):
+    addSummarizedArticle(repository, "old", NOW - timedelta(hours=49))
+    addSummarizedArticle(repository, "border", NOW - timedelta(hours=48))
+    addSummarizedArticle(repository, "new", NOW - timedelta(hours=47))
+    repository.articles["unsummarized"] = Article("unsummarized", "t", "b")
+
+    deleteExpiredArticles(dependencies, NOW)
+
+    # 48時間前(境目を含む)以前に要約した記事だけ消える。新しい記事と未要約の記事は残る
+    assert set(repository.articles) == {"new", "unsummarized"}
+
+
+def deleteExpiredArticles_error_test(dependencies, repository):
+    addSummarizedArticle(repository, "old", NOW - timedelta(hours=49))
+
+    # DBが失敗しても、例外は外に出さず、記事も消えない
+    repository.shouldFail = True
+    deleteExpiredArticles(dependencies, NOW)
+    assert "old" in repository.articles
+
+    # タイムゾーンが無い時刻でも、例外は外に出さず、記事も消えない
+    repository.shouldFail = False
+    deleteExpiredArticles(dependencies, datetime(2026, 12, 27, 8, 0))
+    assert "old" in repository.articles
+
+
+def fetchHandler_delete_success_test(dependencies, repository):
+    # 準備: 49時間前に要約した記事と、47時間前に要約した記事
+    addSummarizedArticle(
+        repository, "old", datetime.now(timezone.utc) - timedelta(hours=49)
+    )
+    addSummarizedArticle(
+        repository, "new", datetime.now(timezone.utc) - timedelta(hours=47)
+    )
+
+    fetchHandler([], dependencies)
+
+    # 取得と要約の後で、古い記事が消える
+    assert set(repository.articles) == {"new"}
+
+
+def fetchHandler_delete_error_test(dependencies, repository):
+    # 準備: 古い要約済みの記事。取得は失敗し、要約も1件失敗する
+    addSummarizedArticle(
+        repository, "old", datetime.now(timezone.utc) - timedelta(hours=49)
+    )
+    repository.articles["bad"] = Article("bad", "bad", "body")
+    dependencies.summarizer.failingTitles.add("bad")
+    dependencies.scraper.failingUrls.add(URL_FAILING)
+
+    fetchHandler([URL_FAILING], dependencies)
+
+    # 取得と要約が失敗しても、削除まで進む。要約に失敗した記事は消えずに残る
+    assert set(repository.articles) == {"bad"}
 
 
 def registerFetchSites_success_test(dependencies, repository):

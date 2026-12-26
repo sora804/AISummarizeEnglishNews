@@ -11,7 +11,7 @@
 ## 範囲
 
 対象(`1requirements.md`):
-- 海外ニュースサイト(米英: BBC、CNN、Reuters、Financial Times、Bloomberg、Al Jazeera English)の無料公開範囲の取得
+- 海外ニュースサイト(米英: BBC、CNN、Reuters、Financial Times、Bloomberg、Al Jazeera English)の無料公開範囲の取得。今回の版で実際に取るのは The Guardian UK business のみ(BBC は `robots.txt` が Scrapy を禁じているため外した)
 - 取得した記事と、AI(最初は Gemini)による日本語の要約の、DBへの保存
 - 要約の一覧画面(シンプルに)
 

@@ -62,6 +62,7 @@ domain/
   HTTPreq.py What to decide in the GET part
   fetch.py    What do we fetch? Business decisions. The list of URLs to fetch (FETCH_SITE_URLS) is also here
   summarize.py   (Not written)
+  retention.py  Which articles are old and must be deleted. Business decision
     
 ------------
 infra/
@@ -127,13 +128,14 @@ backend/services/dependencies.py
   HandlerDependencies       A group of outside parts (repository, scraper, summarizer)
 
 backend/services/services.py
-  getHandler                Takes the newest 20, checks the three fields, and returns them
+  getHandler                Takes the newest 20, checks id and title, and returns them (including articles with an empty summary)
   registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
-  fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler
+  fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler and deleteExpiredArticles in this order
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
   saveArticleIfNew          Saves an article if it is new
   summarizeHandler          Summarizes and saves the articles that have no summary, one by one
   summarizeArticle          Summarizes and saves one article
+  deleteExpiredArticles     Deletes articles that were summarized 48 hours ago or more
 ---------------------------------------
 backend/domain/models.py
   Article                   An article (id, title, fetchedBody, summarizedBody)
@@ -143,13 +145,17 @@ backend/domain/models.py
   Scraper                   The contract of fetching (infra/scraper.py satisfies it)
 
 backend/domain/HTTPreq.py
-  getRule                   Checks that all three fields returned by GET are not empty
+  getRule                   Checks that id and title returned by GET are not empty (summarizedBody may be empty)
 
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
 
 backend/domain/summarize.py
   summarizeRule             Decides whether an article should be summarized
+
+backend/domain/retention.py
+  getRetentionCutoff        From the run time, gets the boundary time for deletion (48 hours before)
+  SUMMARY_RETENTION_HOURS   How long we keep an article after summarizing. 48
 ---------------------------------------
 backend/infra/db.py
   connectDatabase           Connects to the DB
@@ -160,7 +166,8 @@ backend/infra/db.py
   getArticle                Gets one article by id
   getArticleIds             Returns the ids of all articles
   saveSummarizedItem        Saves the summary and the translated title
-  getSummarizedItem         Gets the three fields, newest first
+  deleteSummarizedBefore    Deletes rows whose summarized time is at or before the boundary time
+  getSummarizedItem         Gets the three fields, newest first (including articles with an empty summary)
 
 backend/infra/connectAI.py
   connectGminiAPI           Only connects to the Gemini API
@@ -186,13 +193,14 @@ Types of the classes:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
-ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)
+ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
-FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time only BBC (`https://www.bbc.com/technology`. Not an article, but a list page)
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time only The Guardian (`https://www.theguardian.com/uk/business`. Not an article, but a list page)
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int. 24
+SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int. 48
 ```
 
 For talking to the outside (`ArticleRepository`, `Summarizer`, `Scraper`), we decide only the shape, as a "window". The business code uses the outside through this window. So in tests, we can pass fake parts instead of the real ones.
@@ -226,13 +234,13 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              The newest 20. ValueError if any of the three fields is empty. DB errors are passed on as they are
+                              The newest 20. ValueError if id or title is empty (an empty summarizedBody is allowed). DB errors are passed on as they are
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               Calls replaceFetchURL of the repository so that the table matches FETCH_SITE_URLS. A failure is passed on as an exception
   fetchHandler(urls, dependencies)
                               (urls: list[str], dependencies: HandlerDependencies) -> None
-                              A failure of one item is recorded and we go to the next. No exception goes outside. When done, it calls summarizeHandler
+                              A failure of one item is recorded and we go to the next. No exception goes outside. Even if fetching or summarizing fails, when done it always calls summarizeHandler and deleteExpiredArticles in this order
   fetchUrl(url, dependencies)
                               (url: str, dependencies: HandlerDependencies) -> None
                               A failure is recorded and it ends
@@ -244,11 +252,14 @@ backend/services/services.py
                               A failure of one item is recorded and we go to the next. No exception goes outside
   summarizeArticle(articleId, dependencies)
                               (articleId: str, dependencies: HandlerDependencies) -> None
-                              Does nothing for an article that should not be summarized. A failure is recorded and it ends
+                              Does nothing for an article that should not be summarized. A failure (Gemini communication, blocking, response shape, or saving) is recorded and it ends. The article stays with an empty summary and is a target again in the next morning's run ("When summarizing fails" in `2system-design.md`)
+  deleteExpiredArticles(dependencies, now)
+                              (dependencies: HandlerDependencies, now: datetime) -> None
+                              Deletes the articles summarized at or before getRetentionCutoff(now), using deleteSummarizedBefore of the repository. It writes the number of deleted articles to the log. A failure is recorded and it ends; no exception goes outside ("Deleting old articles" in `2system-design.md`)
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              Checks that all three fields are not empty. ValueError if even one is empty
+                              Checks that id and title are not empty. ValueError if even one is empty. It does not check summarizedBody (reason: to keep articles that wait for a summary, or whose summary failed, in the list)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -261,6 +272,10 @@ backend/domain/fetch.py
 backend/domain/summarize.py
   summarizeRule(article)      (article: Article) -> bool
                               True if it should be summarized. False if it is already summarized, or if the title or body is empty
+
+backend/domain/retention.py
+  getRetentionCutoff(now)     (now: datetime) -> datetime
+                              The time SUMMARY_RETENTION_HOURS hours before now. ValueError if there is no time zone
 ---------------------------------------
 backend/infra/db.py
   connectDatabase()           () -> psycopg.Connection
@@ -278,6 +293,9 @@ backend/infra/db.py
   getArticleIds()             () -> list[str]
   saveSummarizedItem(item)    (item: SummarizedItem) -> None
                               LookupError if there is no row for the id
+  deleteSummarizedBefore(cutoff)
+                              (cutoff: datetime) -> int
+                              Deletes rows whose summarized time is at or before cutoff, and returns the number of deleted rows (confirmed in one step). It does not delete rows that are not summarized. ValueError if there is no time zone. On failure, nothing is changed
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
                               Newest first. It does not check for empty fields (the check is getRule in domain)
 
@@ -312,7 +330,9 @@ backend/infra/settings.py
 ## 7. Scrapy part
 
 - The Spider receives the URL as an argument. We do not write the URL inside the Spider. Reason: so that it still works when we add more sites.
-- The URL we pass is the list page of articles. The Spider follows the article links on the list page and gets the page of each article (BBC technology. See "Range to fetch" in `2system-design.md`).
+- The URL we pass is the list page of articles. The Spider follows the article links on the list page and gets the page of each article (The Guardian UK business. See "Range to fetch" in `2system-design.md`).
+- The shape of an article URL is the constant `ARTICLE_PATH_PATTERN`, and the segments of pages we do not take are the constant `NON_ARTICLE_PATH_SEGMENTS` (`infra/scraper.py`).
+- The output (JSON) of the separate process is written in ASCII only. Reason: so that reading it does not fail in an environment where the character code differs from the parent process (Windows).
 - The settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce the load on the sites, and to put numbers in constants. `robots.txt` is a file where a site says which parts we may fetch.
 - If we call it from FastAPI, we run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If cron starts it, this problem does not happen.
 
@@ -340,10 +360,10 @@ app/
 ------------
 components/
   ArticleList.tsx     Gets articles from lib and places the cards. It also shows the display for 0 articles and for errors
-  ArticleCard.tsx     Shows one article (title and summarizedBody). It does not call the API
+  ArticleCard.tsx     Shows one article (title and summarizedBody). If summarizedBody is null, it shows "要約中". It does not call the API
 ------------
 lib/
-  articles.ts         Calls the backend API (GET) and checks the three fields for empty values. Only API communication and checking the received values
+  articles.ts         Calls the backend API (GET) and checks id and title for empty values. Only API communication and checking the received values
 ```
 
 How the roles are divided (reason: as with api / domain / infra of the backend, we divide by the reason for change):
@@ -393,13 +413,13 @@ frontend/components/ArticleList.tsx
   ArticleListView       Makes a list from an array of articles. Shows a guide message for 0 articles. It does not fetch
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           Shows one article (title and summarizedBody)
+  ArticleCard           Shows one article (title and summarizedBody; "要約中" if null)
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         Returns the address. The environment variable API_BASE_URL, or the default value if it is not set
   fetchArticles         Calls GET /articles of the backend. Only communication
   parseArticles         Makes an array of articles from the response. An exception if even one item is invalid
-  isArticle             Checks that one item has all three fields as non-empty strings
+  isArticle             Checks that one item has id and title as non-empty strings, and summarizedBody as a string or null
 ```
 
 The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
@@ -422,7 +442,7 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string }
+  type Article                { id: string, title: string, summarizedBody: string | null }
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -430,7 +450,7 @@ frontend/lib/articles.ts
   parseArticles(data)         (data: unknown) -> Article[]
                               An exception if it is not an array, or if even one item is invalid
   isArticle(item)             (item: unknown) -> item is Article
-                              true if all three fields are non-empty strings
+                              true if id and title are non-empty strings, and summarizedBody is a string or null
 ```
 
 Why we use `unknown`: we do not know what an API response contains until we run the program. We check it with `isArticle` and `parseArticles` before we treat it as `Article`.

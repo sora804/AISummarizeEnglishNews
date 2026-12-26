@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from domain.models import Article, SummarizedItem
@@ -12,6 +14,7 @@ class FakeRepository:
     def __init__(self) -> None:
         self.urls: list[str] = []
         self.articles: dict[str, Article] = {}
+        self.summarizedAt: dict[str, datetime] = {}
         self.requestedLimits: list[int] = []
         self.shouldFail = False
 
@@ -39,6 +42,20 @@ class FakeRepository:
         self.articles[item.id] = Article(
             old.id, item.title, old.fetchedBody, item.summarizedBody
         )
+        self.summarizedAt[item.id] = datetime.now(timezone.utc)
+
+    def deleteSummarizedBefore(self, cutoff: datetime) -> int:
+        if self.shouldFail:
+            raise RuntimeError("db error")
+        expiredIds = [
+            articleId
+            for articleId, summarizedAt in self.summarizedAt.items()
+            if summarizedAt <= cutoff
+        ]
+        for articleId in expiredIds:
+            self.articles.pop(articleId, None)
+            del self.summarizedAt[articleId]
+        return len(expiredIds)
 
     def getSummarizedItem(self, limit: int) -> list[SummarizedItem]:
         self.requestedLimits.append(limit)

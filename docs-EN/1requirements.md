@@ -20,11 +20,11 @@ We start with sites from the US and the UK: BBC, CNN, Reuters, Financial Times, 
 
 We fetch only the part of each site that is free to read.
 
-This time we fetch only BBC. Reason: we first run the whole flow, from fetching to summarizing, on one site to check it. We add other sites after it works with BBC.
+This time we fetch only The Guardian. Reason: we first run the whole flow, from fetching to summarizing, on one site to check it. We add other sites after it works with The Guardian.
 
-The page we fetch is `https://www.bbc.com/technology` (technology). From the articles on this page, we take only those published within the last 24 hours.
+The page we fetch is `https://www.theguardian.com/uk/business` (UK business). From the articles on this page, we take only those published within the last 24 hours.
 
-Note: this field is different from "overseas economic and political news" (the request). This time we use technology as the target to check that the system works.
+We dropped BBC. Reason: the `robots.txt` of BBC forbids Scrapy on the whole site, so we could not get even one article (checked on 2026-12-27).
 
 ### Save articles
 

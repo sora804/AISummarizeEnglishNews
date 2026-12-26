@@ -91,13 +91,14 @@ The Ruff lint is limited to the basic rules (syntax, unused imports, import orde
 
 CD is a system that deploys code that passed the checks to production automatically.
 
-Conclusion: `.github/workflows/cd.yml` is only a template. It runs only by hand (`workflow_dispatch`), and not automatically.
-Reason: the hosting was undecided and we could not check that it works. This prevents a failure or a wrong deploy from an automatic run that is not set up yet.
+Conclusion: `.github/workflows/cd.yml` runs automatically when CI succeeds (`workflow_run`). A manual run (`workflow_dispatch`) is also kept.
+Reason: to deploy code that passed the checks without manual work. The manual run is for re-running after a failure.
+Note: until the Google Cloud side is ready (see "Undecided"), the automatic run fails.
 
 ## Purpose
 To deploy the code that CI has checked to production without manual work.
 
-## Content (implemented in `cd.yml`; it has never been run yet)
+## Content (implemented in `cd.yml`; no run has succeeded until the Google Cloud side is ready)
 1. Log in to Google Cloud (Workload Identity Federation. We do not keep a key in GitHub)
 2. Build the backend container image and send it to Artifact Registry (the place where images are stored)
 3. Update the Cloud Run service (API), the Cloud Run service (frontend), and Cloud Run Jobs (the 8:00 job) with `gcloud`. The frontend image is also built and sent in the same way
@@ -109,9 +110,10 @@ To deploy the code that CI has checked to production without manual work.
 - Login uses Workload Identity Federation (reason: we hold no long-lived secret key, so a leak does little harm)
 - Setting values (project ID, region, and so on) are kept in the variables of the `production` environment (reason: they change in each environment)
 
-## How to run (now)
-In the Actions tab of GitHub, choose "CD (template)" and press "Run workflow".
-Reason: it does not run automatically, so a person checks before the deploy. But it fails until the Google Cloud side is ready.
+## How to run
+- Automatic: it runs when you push to `develop` and all CI jobs succeed.
+- Manual (for re-run): in the Actions tab of GitHub, choose "CD (Cloud Run)" and press "Run workflow".
+Reason: so that we can run it again after a failure without changing the code.
 
 ## Settings for safety
 - External actions (`uses:`) are pinned to a commit SHA (reason: same as CI. To prevent a take-over by moving a tag)
@@ -124,7 +126,8 @@ Reason: to deploy only code that passed the checks. If it ran right after a push
 
 - How: `on: workflow_run` (the target is CI; `completed` and `conclusion == success`; the branch is `develop`)
 - Why not `on: push` (main): `promote` pushes to main with `GITHUB_TOKEN`. This push does not start other workflows (a GitHub rule), so CD would not run
-- `cd.yml` stays manual (reason: if it ran automatically before the Google Cloud side is ready, it would fail every time. We switch to `workflow_run` after the preparation)
+- `cd.yml` is already switched to `workflow_run`. The version to deploy is the commit that CI checked (`workflow_run.head_sha`) (reason: `github.sha` points to the latest main, which can differ from the checked version)
+- We deploy only a run that CI passed and that was started by a push to `develop` (reason: not to deploy PRs, scheduled runs, or failed runs)
 
 ## Undecided
 - Preparation on the Google Cloud side: the project, Artifact Registry, Workload Identity Federation, Cloud Scheduler
@@ -132,5 +135,4 @@ Reason: to deploy only code that passed the checks. If it ran right after a push
 - Register `DATABASE_URL` and `GEMINI_API_KEY` in Secret Manager (use the same names as in `cd.yml`)
 - Register Cloud Scheduler (8:00 every morning, time zone Asia/Tokyo, target `news-fetch-job`). CD does not create it (reason: once made, it does not change, so we do not need to remake it at every deploy)
 - Cloud SQL settings: the size of the instance, the region, and the way to connect (from Cloud Run through the Cloud SQL connector). There is no free quota, so we need a cost estimate
-- When to switch `cd.yml` to `workflow_run` (after it is remade)
 - Make the Dockerfile of the frontend ready for production (for example, the standalone output of Next.js). Set `API_BASE_URL` to the URL of the production backend

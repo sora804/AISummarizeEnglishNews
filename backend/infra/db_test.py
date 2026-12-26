@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -136,6 +137,60 @@ def saveSummarizedItem_error_test():
     # 該当するidの行が無ければエラー
     with pytest.raises(Exception):
         db.saveSummarizedItem(SummarizedItem("no-such-id", "題名", "要約"))
+
+
+def setSummarizedAt(articleId, summarizedAt):
+    # 要約日時を指定の時刻にする(古い記事をテストで作るため)
+    with db.connectDatabase() as connection:
+        connection.execute(
+            "UPDATE article SET summarized_at = %s WHERE id = %s",
+            (summarizedAt, articleId),
+        )
+
+
+def deleteSummarizedBefore_success_test(articleId):
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=48)
+    oldId, borderId, newId = (
+        f"{articleId}-{name}" for name in ("old", "border", "new")
+    )
+    unsummarizedId = f"{articleId}-unsummarized"
+    for savedId in (oldId, borderId, newId, unsummarizedId):
+        db.saveArticle(Article(savedId, "title", "body"))
+    for summarizedId in (oldId, borderId, newId):
+        db.saveSummarizedItem(SummarizedItem(summarizedId, "題名", "要約"))
+    setSummarizedAt(oldId, cutoff - timedelta(hours=1))
+    setSummarizedAt(borderId, cutoff)  # 境目の時刻も含めて消す
+    setSummarizedAt(newId, cutoff + timedelta(hours=1))
+
+    db.deleteSummarizedBefore(cutoff)
+
+    # 境目以前に要約した行だけ消え、新しい行と未要約の行は残る
+    assert db.getArticle(oldId) is None
+    assert db.getArticle(borderId) is None
+    assert db.getArticle(newId) is not None
+    assert db.getArticle(unsummarizedId) is not None
+
+    # もう一度呼んでも、残った行は消えない
+    db.deleteSummarizedBefore(cutoff)
+    assert db.getArticle(newId) is not None
+
+
+def deleteSummarizedBefore_error_test(unreachableDatabase):
+    cutoff = datetime.now(timezone.utc)
+    with pytest.raises(Exception):
+        db.deleteSummarizedBefore(cutoff)
+
+
+def deleteSummarizedBefore_naive_error_test(articleId):
+    # タイムゾーンが無ければ ValueError。何も消さない
+    db.saveArticle(Article(articleId, "title", "body"))
+    db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
+
+    with pytest.raises(ValueError):
+        db.deleteSummarizedBefore(datetime(2099, 1, 1))
+
+    assert db.getArticle(articleId) is not None
 
 
 def getSummarizedItem_success_test(articleId):
