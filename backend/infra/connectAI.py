@@ -5,7 +5,8 @@ from google import genai
 from google.genai import types
 
 # 使うGeminiのモデル名(モデルを変えるときはここだけ直す)
-GEMINI_MODEL = "gemini-2.5-flash"
+# gemini-2.5-flash は 2026-12-01 に廃止され、公式の移行先がこのモデル(Gemini API の deprecations のページ)
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 PROMPT_TEMPLATE = (
     "次の英語ニュースを日本語に翻訳・要約してください。"

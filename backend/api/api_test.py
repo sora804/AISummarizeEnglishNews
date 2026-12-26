@@ -15,6 +15,8 @@ def client(dependencies):
 
 def getRouter_success_test(client, repository):
     repository.articles["1"] = Article("1", "題名", "body", "要約")
+    # 未要約の記事が混ざっても、500にせず一覧から除く
+    repository.articles["2"] = Article("2", "title", "body", None)
 
     response = client.get("/articles")
 
@@ -23,8 +25,8 @@ def getRouter_success_test(client, repository):
 
 
 def getRouter_error_test(client, repository):
-    # 3項目のどれかが空なら500
-    repository.articles["1"] = Article("1", "題名", "body", None)
+    # 要約済みなのに題名が空(DBの異常)なら500
+    repository.articles["1"] = Article("1", "", "body", "要約")
     assert client.get("/articles").status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
     # DBのエラーも500

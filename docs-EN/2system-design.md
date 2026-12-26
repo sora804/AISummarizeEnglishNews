@@ -57,8 +57,8 @@ We do not keep a published time. Reason: the list only needs the newest-first or
 
 ## Get
 The flow for delivering articles to readers.
-1. When a GET arrives at the API, fetch id, title, and summarizedBody from the Article table. Take the newest 20.
-2. Check that id and title are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: this means the DB is broken. summarizedBody may be empty (null). Reason: to keep articles that wait for a summary, or whose summary failed, in the list (see "When summarizing fails" below).
+1. When a GET arrives at the API, fetch id, title, and summarizedBody from the Article table. Only summarized articles are used (summarizedBody is neither NULL nor an empty string). Reason: an article without a summary has nothing to show to readers. Because the DB search filters them, articles without a summary do not take places in the 20. Take the newest 20.
+2. Check that the three fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
 3. The set of three fields is passed to the API.
 4. On success, the API passes the three items to the frontend.
 
@@ -71,7 +71,7 @@ If the API cannot connect to the DB at start-up, or cannot create the tables, it
 
 ### Role of the frontend
 - It only shows the summaries to readers. Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
-- It receives only three items from the API: id, title, and summarizedBody. An article whose summarizedBody is null is shown as "要約中" ("being summarized"). Reason: so that articles waiting for a summary, or whose summary failed, do not turn the whole list into an error.
+- It receives only three items from the API: id, title, and summarizedBody.
 - If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
 
 ## Async processing
@@ -133,14 +133,15 @@ Flow when it fails:
 3. `summarizeHandler` goes on to summarize the next article. It does not raise an exception.
 4. In the run at 8:00 next morning, `summarizeHandler` checks all article ids, and `summarizeRule` makes the articles that are "not summarized" targets again. We need no new mechanism for the retry.
 
-How readers see it (plan B):
-- Articles with an empty summary are also included in `GET /articles`. The frontend shows an article whose `summarizedBody` is null as "要約中".
-- The whole list does not become an error. We return an error (500) only when id or title is empty (a DB problem).
+How readers see it:
+- Articles with an empty summary are not included in `GET /articles`. The list has only summarized articles. When the summary succeeds, the article appears in the list from the next request.
+- Reason (not included): if even one article without a summary is mixed in, the check "the three fields are not empty" turns the whole list into an error (500). This happened in production on 2026-12-27.
+- We return an error (500) only when one of the three fields is empty (a DB problem). Articles without a summary are removed at the DB search.
 
 Undecided (reason: we need to see how it runs before we decide):
 - There is no retry limit. An article whose summary fails every time (for example, blocked by the safety check) calls Gemini every morning. We will decide whether to add a column that counts failures and set a limit.
 - There is no notice of failures. We cannot notice a failure unless we read the log.
-- We will decide whether to hide articles that stay "要約中" for a long time from the list.
+- Articles that keep an empty summary do not appear in the list. They stay in the DB, so we will decide how to treat them (a retry limit, deletion).
 
 ### Concerns
 - Not this time: when a summary is poor and we want to redo it
@@ -168,14 +169,13 @@ CI (automatic tests) and CD (automatic deploy) have moved to `CIandCD.md`. Reaso
 | Item | Content |
 |---|---|
 | Request | `GET /articles` (no arguments) |
-| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string or null }, ...]` Newest first, up to 20 items. An empty array when there are 0 items. An article whose `summarizedBody` is null is waiting for a summary, or its summary failed. Then `title` stays in English |
-| Failure (500) | When `id` or `title` is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
+| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string }, ...]` Newest first, up to 20 items. Only summarized articles. An empty array when there are 0 items |
+| Failure (500) | When one of the three fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
 | Address | The environment variable `API_BASE_URL`. If it is not set, `http://localhost:8000` for local development. In Docker, `http://backend:8000` |
 
 How the frontend receives it:
 - Anything other than 200 is treated as an error, and the screen shows a fixed error message.
-- If even one article has an empty `id` or `title`, the whole response is treated as an error. Reason: so that we notice a DB problem.
-- An article whose `summarizedBody` is null is not an error. It is shown as "要約中". Reason: waiting for a summary and a failed summary are normal states.
+- If even one article does not have all three fields, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
 
 # Things forbidden to upload to GitHub
 - .env

@@ -26,6 +26,9 @@ def getHandler_success_test(dependencies, repository):
     items = getHandler(dependencies)
 
     assert len(items) == ARTICLE_LIST_LIMIT
+    # 未要約の記事は、一覧に含めない
+    repository.articles["unsummarized"] = Article("unsummarized", "t", "b", None)
+    assert "unsummarized" not in [item.id for item in getHandler(dependencies)]
     assert (items[0].id, items[0].title, items[0].summarizedBody) == (
         "0",
         "題名0",
@@ -34,8 +37,8 @@ def getHandler_success_test(dependencies, repository):
 
 
 def getHandler_error_test(dependencies, repository):
-    # 3項目のどれかが空なら ValueError
-    repository.articles["1"] = Article("1", "題名", "body", None)
+    # 要約済みなのに題名が空(DBの異常)なら ValueError
+    repository.articles["1"] = Article("1", "", "body", "要約")
     with pytest.raises(ValueError):
         getHandler(dependencies)
 

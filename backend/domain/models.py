@@ -28,12 +28,12 @@ class SummarizedItem:
     APIに渡す3項目のセット
     @param id: 記事の識別子
     @param title: 題名(要約時は日本語に翻訳した題名)
-    @param summarizedBody: 日本語の要約。未要約ならNone
+    @param summarizedBody: 日本語の要約(一覧に出すのは要約済みの記事だけなので、必ず文字列)
     """
 
     id: str
     title: str
-    summarizedBody: str | None
+    summarizedBody: str
 
 
 class ArticleRepository(Protocol):

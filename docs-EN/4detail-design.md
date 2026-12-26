@@ -113,6 +113,7 @@ backend/api/api.py
 backend/main.py
   createApp                 Makes the FastAPI app and registers the router
   createRealApp             Creates the tables if they do not exist, and calls createApp with the real infra. `app = createRealApp()` is what uvicorn starts
+  createTablesOnStartup     Creates the tables if they do not exist when the API starts (createRealApp registers it as the lifespan)
 
 backend/wiring.py
   createRealDependencies    Collects the real infra (wiring is done only in the start-up part)
@@ -128,7 +129,7 @@ backend/services/dependencies.py
   HandlerDependencies       A group of outside parts (repository, scraper, summarizer)
 
 backend/services/services.py
-  getHandler                Takes the newest 20, checks id and title, and returns them (including articles with an empty summary)
+  getHandler                Takes the newest 20, checks the three fields, and returns them (only summarized articles)
   registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
   fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler and deleteExpiredArticles in this order
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
@@ -145,10 +146,13 @@ backend/domain/models.py
   Scraper                   The contract of fetching (infra/scraper.py satisfies it)
 
 backend/domain/HTTPreq.py
-  getRule                   Checks that id and title returned by GET are not empty (summarizedBody may be empty)
+  getRule                   Checks that all three fields returned by GET are not empty
 
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
+  isWithinFetchWindow       Decides whether the publication time is within 24 hours of the run time
+  FETCH_SITE_URLS           The list of URLs to fetch (a constant). This time only The Guardian
+  FETCH_WINDOW_HOURS        The range of articles to take (hours). 24
 
 backend/domain/summarize.py
   summarizeRule             Decides whether an article should be summarized
@@ -167,7 +171,7 @@ backend/infra/db.py
   getArticleIds             Returns the ids of all articles
   saveSummarizedItem        Saves the summary and the translated title
   deleteSummarizedBefore    Deletes rows whose summarized time is at or before the boundary time
-  getSummarizedItem         Gets the three fields, newest first (including articles with an empty summary)
+  getSummarizedItem         Gets the three fields, newest first (only summarized articles)
 
 backend/infra/connectAI.py
   connectGminiAPI           Only connects to the Gemini API
@@ -192,7 +196,7 @@ backend/infra/settings.py
 Types of the classes:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
-SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
+SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str }
 ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
@@ -210,13 +214,14 @@ How to read: after `functionName(argumentName: type, ...) -> return type`, the n
 backend/api/api.py
   getRouter(dependencies)     (dependencies: HandlerDependencies) -> APIRouter
                               Makes a router that has GET /articles. The API agreement is "Article list API" in 2system-design.md
-                              Success: 200 and an array of {id, title, summarizedBody} (newest first, up to 20)
+                              Success: 200 and an array of {id, title, summarizedBody} (newest first, up to 20; only summarized articles)
                               Failure: 500 and {"detail": "internal error"} (no internal details are returned; they go to the log)
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
   createRealApp()             () -> FastAPI
                               Creates the tables if they do not exist (calling it many times does no harm). If it cannot connect to the DB or cannot create the tables, an exception is raised (the start-up stops)
+                              The tables are created when uvicorn starts (the FastAPI lifespan, a way to run code at start and at end; the function createTablesOnStartup). Reason: importing main alone does not connect to the DB (so that tests can load main)
 
 backend/wiring.py
   createRealDependencies()    () -> HandlerDependencies
@@ -234,7 +239,7 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              The newest 20. ValueError if id or title is empty (an empty summarizedBody is allowed). DB errors are passed on as they are
+                              The newest 20. ValueError if any of the three fields is empty. DB errors are passed on as they are
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               Calls replaceFetchURL of the repository so that the table matches FETCH_SITE_URLS. A failure is passed on as an exception
@@ -259,7 +264,7 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              Checks that id and title are not empty. ValueError if even one is empty. It does not check summarizedBody (reason: to keep articles that wait for a summary, or whose summary failed, in the list)
+                              Checks that all three fields are not empty. ValueError if even one is empty (getSummarizedItem removes articles without a summary, so an empty field is a problem)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -297,7 +302,7 @@ backend/infra/db.py
                               (cutoff: datetime) -> int
                               Deletes rows whose summarized time is at or before cutoff, and returns the number of deleted rows (confirmed in one step). It does not delete rows that are not summarized. ValueError if there is no time zone. On failure, nothing is changed
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
-                              Newest first. It does not check for empty fields (the check is getRule in domain)
+                              Newest first. Only rows whose summarized_body is neither NULL nor an empty string (filtered in SQL. Reason: so that rows without a summary do not take places in LIMIT). It does not check for empty fields (the check is getRule in domain)
 
 backend/infra/connectAI.py
   connectGminiAPI()           () -> genai.Client
@@ -360,10 +365,10 @@ app/
 ------------
 components/
   ArticleList.tsx     Gets articles from lib and places the cards. It also shows the display for 0 articles and for errors
-  ArticleCard.tsx     Shows one article (title and summarizedBody). If summarizedBody is null, it shows "要約中". It does not call the API
+  ArticleCard.tsx     Shows one article (title and summarizedBody). It does not call the API
 ------------
 lib/
-  articles.ts         Calls the backend API (GET) and checks id and title for empty values. Only API communication and checking the received values
+  articles.ts         Calls the backend API (GET) and checks the three fields for empty values. Only API communication and checking the received values
 ```
 
 How the roles are divided (reason: as with api / domain / infra of the backend, we divide by the reason for change):
@@ -413,13 +418,13 @@ frontend/components/ArticleList.tsx
   ArticleListView       Makes a list from an array of articles. Shows a guide message for 0 articles. It does not fetch
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           Shows one article (title and summarizedBody; "要約中" if null)
+  ArticleCard           Shows one article (title and summarizedBody)
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         Returns the address. The environment variable API_BASE_URL, or the default value if it is not set
   fetchArticles         Calls GET /articles of the backend. Only communication
   parseArticles         Makes an array of articles from the response. An exception if even one item is invalid
-  isArticle             Checks that one item has id and title as non-empty strings, and summarizedBody as a string or null
+  isArticle             Checks that one item has all three fields as non-empty strings
 ```
 
 The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
@@ -442,7 +447,7 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string | null }
+  type Article                { id: string, title: string, summarizedBody: string }
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -450,7 +455,7 @@ frontend/lib/articles.ts
   parseArticles(data)         (data: unknown) -> Article[]
                               An exception if it is not an array, or if even one item is invalid
   isArticle(item)             (item: unknown) -> item is Article
-                              true if id and title are non-empty strings, and summarizedBody is a string or null
+                              true if all three fields are non-empty strings
 ```
 
 Why we use `unknown`: we do not know what an API response contains until we run the program. We check it with `isArticle` and `parseArticles` before we treat it as `Article`.

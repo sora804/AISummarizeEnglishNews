@@ -61,9 +61,11 @@ class FakeRepository:
         self.requestedLimits.append(limit)
         if self.shouldFail:
             raise RuntimeError("db error")
+        # 本物の db と同じく、要約済みの記事だけを返す
         items = [
             SummarizedItem(a.id, a.title, a.summarizedBody)
             for a in self.articles.values()
+            if a.summarizedBody
         ]
         return items[:limit]
 

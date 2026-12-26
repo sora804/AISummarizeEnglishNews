@@ -105,6 +105,7 @@ backend/api/api.py
 backend/main.py
   createApp                 FastAPIアプリを作り、ルーターを登録する
   createRealApp             テーブルを無ければ作り、本物のinfraで createApp を呼ぶ。`app = createRealApp()` が uvicorn の起動対象
+  createTablesOnStartup     API の起動時に、テーブルが無ければ作る（createRealApp が lifespan に登録する）
 
 backend/wiring.py
   createRealDependencies    本物のinfraをまとめる（配線は起動部だけで行う）
@@ -210,6 +211,7 @@ backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
   createRealApp()             () -> FastAPI
                               テーブルが無ければ作る（何度呼んでも壊れない）。DBに接続できない、またはテーブルを作れなければ例外（起動を止める）
+                              テーブルを作るのは、uvicorn が起動したとき（FastAPI の lifespan。関数 createTablesOnStartup）。理由: main を import しただけでは DB に接続しないため（テストで main を読み込めるようにするため）
 
 backend/wiring.py
   createRealDependencies()    () -> HandlerDependencies

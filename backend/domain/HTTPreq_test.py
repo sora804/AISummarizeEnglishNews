@@ -19,7 +19,6 @@ def getRule_success_test():
         SummarizedItem("", "題名", "要約"),
         SummarizedItem("1", "", "要約"),
         SummarizedItem("1", "題名", ""),
-        SummarizedItem("1", "題名", None),
     ],
 )
 def getRule_error_test(item):
