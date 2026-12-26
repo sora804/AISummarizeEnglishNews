@@ -20,6 +20,12 @@ We start with sites from the US and the UK: BBC, CNN, Reuters, Financial Times, 
 
 We fetch only the part of each site that is free to read.
 
+This time we fetch only BBC. Reason: we first run the whole flow, from fetching to summarizing, on one site to check it. We add other sites after it works with BBC.
+
+The page we fetch is `https://www.bbc.com/technology` (technology). From the articles on this page, we take only those published within the last 24 hours.
+
+Note: this field is different from "overseas economic and political news" (the request). This time we use technology as the target to check that the system works.
+
 ### Save articles
 
 Fetched articles are saved in a database. We do not save the same article twice. How we check for duplicates is explained in `2system-design.md`.

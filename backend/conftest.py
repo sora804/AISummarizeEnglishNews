@@ -20,6 +20,11 @@ class FakeRepository:
             raise RuntimeError("db error")
         return list(self.urls)
 
+    def replaceFetchURL(self, urls: list[str]) -> None:
+        if self.shouldFail:
+            raise RuntimeError("db error")
+        self.urls = list(urls)
+
     def getArticle(self, articleId: str) -> Article | None:
         return self.articles.get(articleId)
 

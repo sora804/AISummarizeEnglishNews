@@ -50,6 +50,29 @@ def getFetchURL() -> list[str]:
     return [row[0] for row in rows]
 
 
+def replaceFetchURL(urls: list[str]) -> None:
+    """
+    fetchSiteテーブルを、渡した一覧と同じにする(足りないURLを追加し、余分なURLを削除する)
+    @param urls: 取得先URLの一覧
+    @return: なし。空文字のURLがあれば ValueError。失敗したら何も変えない
+    """
+
+    # 空文字のURLは、DBに触る前に断る
+    if any(not url for url in urls):
+        raise ValueError("取得先URLに空文字があります")
+
+    # 余分なURLを消し、足りないURLを足す。with文の中なので、まとめて1回で確定する
+    with connectDatabase() as connection:
+        connection.execute(
+            "DELETE FROM fetch_site WHERE NOT (url = ANY(%s::text[]))", (urls,)
+        )
+        for url in urls:
+            connection.execute(
+                "INSERT INTO fetch_site (url) VALUES (%s) ON CONFLICT (url) DO NOTHING",
+                (url,),
+            )
+
+
 def saveArticle(article: Article) -> None:
     """
     記事(id, title, fetchedBody)をArticleテーブルに保存する

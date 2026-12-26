@@ -1,6 +1,6 @@
 import logging
 
-from domain.fetch import fetchRule
+from domain.fetch import FETCH_SITE_URLS, fetchRule
 from domain.HTTPreq import getRule
 from domain.models import ARTICLE_LIST_LIMIT, Article, SummarizedItem
 from domain.summarize import summarizeRule
@@ -23,6 +23,16 @@ def getHandler(dependencies: HandlerDependencies) -> list[SummarizedItem]:
     except ValueError:
         logging.exception("GETで返す3項目に空があります")
         raise
+
+
+def registerFetchSites(dependencies: HandlerDependencies) -> None:
+    """
+    取得先URLの一覧(FETCH_SITE_URLS)と同じになるよう、fetchSiteテーブルを更新する
+    @param dependencies: 外部部品のまとめ
+    @return: なし。失敗は例外のまま伝える
+    """
+
+    dependencies.repository.replaceFetchURL(FETCH_SITE_URLS)
 
 
 def fetchHandler(urls: list[str], dependencies: HandlerDependencies) -> None:

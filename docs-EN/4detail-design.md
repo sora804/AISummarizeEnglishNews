@@ -44,7 +44,7 @@ A test file with test functions is put in the same directory as the file it test
 
 ```
 backend/
-  main.py          Start of FastAPI. Registers the routers
+  main.py          Start of FastAPI. Prepares the tables and registers the routers
   wiring.py        Collects the real infra (the place for assembling. Rule 2 of chapter 4)
   run_scheduler.py Entry of cron. Reads the settings, prepares the tables, and runs scheduler
 api/
@@ -60,7 +60,7 @@ services/
 domain/
   models.py   The shapes of data such as articles, and the contracts of outside parts (ArticleRepository, Summarizer, Scraper)
   HTTPreq.py What to decide in the GET part
-  fetch.py    What do we fetch? Business decisions
+  fetch.py    What do we fetch? Business decisions. The list of URLs to fetch (FETCH_SITE_URLS) is also here
   summarize.py   (Not written)
     
 ------------
@@ -111,12 +111,13 @@ backend/api/api.py
 
 backend/main.py
   createApp                 Makes the FastAPI app and registers the router
+  createRealApp             Creates the tables if they do not exist, and calls createApp with the real infra. `app = createRealApp()` is what uvicorn starts
 
 backend/wiring.py
   createRealDependencies    Collects the real infra (wiring is done only in the start-up part)
 
 backend/run_scheduler.py
-  runScheduler              Entry started by cron. Reads the settings, prepares the tables, and runs scheduler
+  runScheduler              Entry started by cron. Reads the settings, prepares the tables, registers the URLs to fetch, and runs scheduler
 
 backend/scheduler/scheduler.py
   scheduler                 Reads the URLs to fetch and runs fetchHandler (the time is a setting on the cron side)
@@ -127,6 +128,7 @@ backend/services/dependencies.py
 
 backend/services/services.py
   getHandler                Takes the newest 20, checks the three fields, and returns them
+  registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
   fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
   saveArticleIfNew          Saves an article if it is new
@@ -153,6 +155,7 @@ backend/infra/db.py
   connectDatabase           Connects to the DB
   CreateTable               Creates the tables if they do not exist
   getFetchURL               Returns the list of URLs to fetch
+  replaceFetchURL           Adds and deletes rows of fetchSite to match the given list
   saveArticle               Saves an article
   getArticle                Gets one article by id
   getArticleIds             Returns the ids of all articles
@@ -166,9 +169,11 @@ backend/infra/connectAI.py
 
 backend/infra/scraper.py
   parseArticle              Makes one article from a fetched page
-  ArticleSpider             The Scrapy class for fetching. parse takes articles out of the page
-  runSpider                 Fetches one URL with Scrapy
-  scrapeArticles            Runs Scrapy in a separate process and gets the articles of a URL
+  parseArticleLinks         Collects the article URLs from a list page
+  parsePublishedAt          Takes the publication time from an article page
+  ArticleSpider             The Scrapy class for fetching. parse follows the article links on a list page, and article pages give the articles
+  runSpider                 Fetches one list page with Scrapy
+  scrapeArticles            Runs Scrapy in a separate process and gets the articles on a list page that were published within 24 hours
 
 backend/infra/settings.py
   Settings                  The settings (geminiApiKey, databaseUrl, scheduleCron)
@@ -181,11 +186,13 @@ Types of the classes:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
-ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)
+ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time only BBC (`https://www.bbc.com/technology`. Not an article, but a list page)
+FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int. 24
 ```
 
 For talking to the outside (`ArticleRepository`, `Summarizer`, `Scraper`), we decide only the shape, as a "window". The business code uses the outside through this window. So in tests, we can pass fake parts instead of the real ones.
@@ -200,13 +207,15 @@ backend/api/api.py
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
+  createRealApp()             () -> FastAPI
+                              Creates the tables if they do not exist (calling it many times does no harm). If it cannot connect to the DB or cannot create the tables, an exception is raised (the start-up stops)
 
 backend/wiring.py
   createRealDependencies()    () -> HandlerDependencies
 
 backend/run_scheduler.py
   runScheduler()              () -> None
-                              If the settings or the DB preparation fail, an exception is raised (so that it stays in the cron log)
+                              If the settings, the DB preparation, or the registration of the URLs to fetch fail, an exception is raised (so that it stays in the cron log)
 
 backend/scheduler/scheduler.py
   scheduler(dependencies)     (dependencies: HandlerDependencies) -> None
@@ -218,6 +227,9 @@ backend/scheduler/scheduler.py
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
                               The newest 20. ValueError if any of the three fields is empty. DB errors are passed on as they are
+  registerFetchSites(dependencies)
+                              (dependencies: HandlerDependencies) -> None
+                              Calls replaceFetchURL of the repository so that the table matches FETCH_SITE_URLS. A failure is passed on as an exception
   fetchHandler(urls, dependencies)
                               (urls: list[str], dependencies: HandlerDependencies) -> None
                               A failure of one item is recorded and we go to the next. No exception goes outside. When done, it calls summarizeHandler
@@ -239,6 +251,9 @@ backend/domain/HTTPreq.py
                               Checks that all three fields are not empty. ValueError if even one is empty
 
 backend/domain/fetch.py
+  isWithinFetchWindow(publishedAt, now)
+                              (publishedAt: datetime, now: datetime) -> bool
+                              True if it was published within FETCH_WINDOW_HOURS. False if it is older than 24 hours or in the future. ValueError if there is no time zone
   fetchRule(scrapedArticle, existingArticle)
                               (scrapedArticle: Article, existingArticle: Article | None) -> bool
                               True if it may be saved. False if the id is a duplicate, or if the title or body is empty
@@ -254,6 +269,8 @@ backend/infra/db.py
                               Creates the tables if they do not exist
   getFetchURL()               () -> list[str]
                               The list of URLs to fetch
+  replaceFetchURL(urls)       (urls: list[str]) -> None
+                              Adds the missing URLs and deletes the extra URLs so that the table matches urls (committed in one step). The result is the same however many times it is called. ValueError if a URL is an empty string. On failure, nothing is changed
   saveArticle(article)        (article: Article) -> None
                               Error if the same id already exists
   getArticle(articleId)       (articleId: str) -> Article | None
@@ -277,11 +294,15 @@ backend/infra/connectAI.py
 backend/infra/scraper.py
   parseArticle(response)      (response: Response) -> Article
                               An empty string if the title or body cannot be found (domain decides whether to save)
-  ArticleSpider(url)          __init__(url: str) / parse(response: Response) -> yields one article dictionary
+  parseArticleLinks(response) (response: Response) -> list[str]
+                              The article URLs on the list page (no duplicates). An empty list if none is found
+  parsePublishedAt(response)  (response: Response) -> datetime | None
+                              The publication time with a time zone. None if it cannot be read
+  ArticleSpider(url)          __init__(url: str) / parse(response: Response) -> follows the article links on the list page / parseArticlePage(response: Response) -> yields one article dictionary (an Article and publishedAt)
   runSpider(url)              (url: str) -> list[dict]
-                              Can be called only once per process
+                              Can be called only once per process. url is a list page
   scrapeArticles(url)         (url: str) -> list[Article]
-                              An exception if fetching fails
+                              url is a list page. Returns only the articles published within 24 hours (judged by isWithinFetchWindow. The publication time is not put in Article). An article whose publication time cannot be read is skipped. An exception if fetching the list page fails. If one article fails, only that article is skipped
 
 backend/infra/settings.py
   loadSettings()              () -> Settings
@@ -291,6 +312,7 @@ backend/infra/settings.py
 ## 7. Scrapy part
 
 - The Spider receives the URL as an argument. We do not write the URL inside the Spider. Reason: so that it still works when we add more sites.
+- The URL we pass is the list page of articles. The Spider follows the article links on the list page and gets the page of each article (BBC technology. See "Range to fetch" in `2system-design.md`).
 - The settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce the load on the sites, and to put numbers in constants. `robots.txt` is a file where a site says which parts we may fetch.
 - If we call it from FastAPI, we run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If cron starts it, this problem does not happen.
 

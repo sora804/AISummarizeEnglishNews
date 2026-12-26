@@ -140,7 +140,7 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
   isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
-  FETCH_SITE_URLS           取得先URLの一覧（定数）。今回は BBC のみ
+  FETCH_SITE_URLS           取得先URLの一覧（定数）。今回は The Guardian のみ
   FETCH_WINDOW_HOURS        取る記事の範囲（時間）。24
 
 backend/domain/summarize.py
@@ -186,7 +186,7 @@ Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
-FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧（定数）。今回は BBC のみ（`https://www.bbc.com/technology`。記事ではなく一覧ページ）
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧（定数）。今回は The Guardian のみ（`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ）
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
 ```
 
@@ -304,7 +304,9 @@ backend/infra/settings.py
 
 # 7. Scrapy 部分
 - Spider は URL を引数で受け取る。URLを Spider に固定で書かない。理由: サイトが増えても使えるようにするため。
-- 渡す URL は、記事の一覧ページ。Spider は、一覧ページの記事リンクをたどって、記事ごとのページを取得する（BBC technology。2system-design.md の「取得の範囲」）。
+- 渡す URL は、記事の一覧ページ。Spider は、一覧ページの記事リンクをたどって、記事ごとのページを取得する（The Guardian UK business。2system-design.md の「取得の範囲」）。
+- 記事のURLの形は定数 `ARTICLE_PATH_PATTERN`、取らないページの区切りは定数 `NON_ARTICLE_PATH_SEGMENTS`（`infra/scraper.py`）。
+- 別プロセスの出力(JSON)は、ASCII だけで書く。理由: 親プロセスと文字コードが違う環境(Windows)でも、読み取りに失敗しないため。
 - 設定は定数（`RETRY_TIMES`、`DOWNLOAD_DELAY`、`ROBOTSTXT_OBEY = True`）。理由: 取得先の負荷を抑え、数値を定数にするため。
 - FastAPI から呼ぶ場合は、別プロセスで実行する。理由: Scrapy は Twisted の reactor を使い、同じプロセスでは再起動できないため。cron から起動するなら、この問題は起きない。
 

@@ -44,7 +44,7 @@ flowchart LR
 
 ```
 backend/
-  main.py          FastAPIの起動部。ルーターを登録する
+  main.py          FastAPIの起動部。テーブルを用意し、ルーターを登録する
   wiring.py        本物のinfraをまとめる(組み立てる場所。4章ルール2)
   run_scheduler.py cronの入口。設定を読み、テーブルを用意して scheduler を動かす
 api/
@@ -60,7 +60,7 @@ services/
 domain/
   models.py   記事などのデータの形と、外部部品の約束(ArticleRepository, Summarizer, Scraper)
   HTTPreq.py getの部分で判断すること
-  fetch.py    どんなものを取る?業務判断
+  fetch.py    どんなものを取る?業務判断。取得先URLの一覧(FETCH_SITE_URLS)もここ
   summarize.py   (未記載)
     
 ------------
@@ -111,12 +111,13 @@ backend/api/api.py
 
 backend/main.py
   createApp                 FastAPIアプリを作り、ルーターを登録する
+  createRealApp             テーブルを無ければ作り、本物のinfraで createApp を呼ぶ。`app = createRealApp()` が uvicorn の起動対象
 
 backend/wiring.py
   createRealDependencies    本物のinfraをまとめる(配線は起動部だけで行う)
 
 backend/run_scheduler.py
-  runScheduler              cronから起動される入口。設定を読み、テーブルを用意し、scheduler を動かす
+  runScheduler              cronから起動される入口。設定を読み、テーブルを用意し、取得先URLを登録し、scheduler を動かす
 
 backend/scheduler/scheduler.py
   scheduler                 取得先URLを読んで fetchHandler を動かす(時刻はcron側の設定)
@@ -127,6 +128,7 @@ backend/services/dependencies.py
 
 backend/services/services.py
   getHandler                新しい順に20件を取り、3項目を検査して返す
+  registerFetchSites        取得先URLの一覧(FETCH_SITE_URLS)と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler を動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
   saveArticleIfNew          記事が新しければ保存する
@@ -145,6 +147,9 @@ backend/domain/HTTPreq.py
 
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
+  isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
+  FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は BBC のみ
+  FETCH_WINDOW_HOURS        取る記事の範囲(時間)。24
 
 backend/domain/summarize.py
   summarizeRule             記事を要約すべきか判断する
@@ -153,6 +158,7 @@ backend/infra/db.py
   connectDatabase           DBに接続する
   CreateTable               テーブルを無ければ作る
   getFetchURL               取得先URLの一覧を返す
+  replaceFetchURL           渡した一覧と同じになるよう、fetchSiteの行を追加・削除する
   saveArticle               記事を保存する
   getArticle                idで記事を1件取る
   getArticleIds             全記事のidを返す
@@ -166,9 +172,11 @@ backend/infra/connectAI.py
 
 backend/infra/scraper.py
   parseArticle              取得したページから記事を1件作る
-  ArticleSpider             Scrapyの取得用クラス。parse でページから記事を出す
-  runSpider                 Scrapyで1つのURLを取得する
-  scrapeArticles            別プロセスでScrapyを動かし、URLの記事を取る
+  parseArticleLinks         一覧ページから、記事のURLを集める
+  parsePublishedAt          記事のページから、公開日時を取り出す
+  ArticleSpider             Scrapyの取得用クラス。parse で一覧ページの記事リンクをたどり、記事のページから記事を出す
+  runSpider                 Scrapyで1つの一覧ページを取得する
+  scrapeArticles            別プロセスでScrapyを動かし、一覧ページの記事のうち24時間以内のものを取る
 
 backend/infra/settings.py
   Settings                  設定(geminiApiKey, databaseUrl, scheduleCron)
@@ -181,11 +189,13 @@ backend/infra/settings.py
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str | None }
-ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)と同じ形
+ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, getSummarizedItem)と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は BBC のみ(`https://www.bbc.com/technology`。記事ではなく一覧ページ)
+FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
 ```
 
 外部とのやり取り(`ArticleRepository`、`Summarizer`、`Scraper`)は、「窓口」として形だけを決めています。業務のコードは、この窓口を通して外部を使います。そのため、テストでは、本物の代わりに偽物の部品を渡せます。
@@ -200,13 +210,15 @@ backend/api/api.py
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
+  createRealApp()             () -> FastAPI
+                              テーブルが無ければ作る(何度呼んでも壊れない)。DBに接続できない、またはテーブルを作れなければ例外(起動を止める)
 
 backend/wiring.py
   createRealDependencies()    () -> HandlerDependencies
 
 backend/run_scheduler.py
   runScheduler()              () -> None
-                              設定やDBの準備に失敗すれば例外(cronのlogに残すため)
+                              設定やDBの準備、取得先URLの登録に失敗すれば例外(cronのlogに残すため)
 
 backend/scheduler/scheduler.py
   scheduler(dependencies)     (dependencies: HandlerDependencies) -> None
@@ -218,6 +230,9 @@ backend/scheduler/scheduler.py
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
                               新しい順に20件。3項目に空があれば ValueError。DBのエラーはそのまま伝える
+  registerFetchSites(dependencies)
+                              (dependencies: HandlerDependencies) -> None
+                              FETCH_SITE_URLS と同じになるよう、repository の replaceFetchURL を呼ぶ。失敗は例外のまま伝える
   fetchHandler(urls, dependencies)
                               (urls: list[str], dependencies: HandlerDependencies) -> None
                               1件の失敗は記録して次へ進み、例外は外に出さない。終わったら summarizeHandler を呼ぶ
@@ -239,6 +254,9 @@ backend/domain/HTTPreq.py
                               3項目が全て非空か検査する。空が1つでもあれば ValueError
 
 backend/domain/fetch.py
+  isWithinFetchWindow(publishedAt, now)
+                              (publishedAt: datetime, now: datetime) -> bool
+                              公開から FETCH_WINDOW_HOURS 以内なら True。24時間より前、または未来の日時なら False。タイムゾーンが付いていなければ ValueError
   fetchRule(scrapedArticle, existingArticle)
                               (scrapedArticle: Article, existingArticle: Article | None) -> bool
                               保存してよければ True。id が重複、または title・本文が空なら False
@@ -254,6 +272,8 @@ backend/infra/db.py
                               テーブルが無ければ作る
   getFetchURL()               () -> list[str]
                               取得先URLの一覧
+  replaceFetchURL(urls)       (urls: list[str]) -> None
+                              urls と同じになるよう、足りないURLを追加し、余分なURLを削除する(1回で確定)。何度呼んでも同じ結果。空文字のURLがあれば ValueError。失敗したら何も変えない
   saveArticle(article)        (article: Article) -> None
                               同じ id が既にあればエラー
   getArticle(articleId)       (articleId: str) -> Article | None
@@ -277,11 +297,15 @@ backend/infra/connectAI.py
 backend/infra/scraper.py
   parseArticle(response)      (response: Response) -> Article
                               題名や本文が取れなければ空文字(保存の可否は domain が決める)
-  ArticleSpider(url)          __init__(url: str) / parse(response: Response) -> 記事の辞書を1件出す
+  parseArticleLinks(response) (response: Response) -> list[str]
+                              一覧ページに載っている記事のURL(重複なし)。1件も見つからなければ空のリスト
+  parsePublishedAt(response)  (response: Response) -> datetime | None
+                              タイムゾーン付きの公開日時。読み取れなければ None
+  ArticleSpider(url)          __init__(url: str) / parse(response: Response) -> 一覧ページの記事リンクをたどる / parseArticlePage(response: Response) -> 記事の辞書(Article と publishedAt)を1件出す
   runSpider(url)              (url: str) -> list[dict]
-                              1プロセスで1回だけ呼べる
+                              1プロセスで1回だけ呼べる。url は一覧ページ
   scrapeArticles(url)         (url: str) -> list[Article]
-                              取得に失敗すれば例外
+                              url は一覧ページ。公開が24時間以内の記事だけ返す(isWithinFetchWindow で判定。公開日時はArticleに入れない)。公開日時が読み取れない記事は飛ばす。一覧ページの取得に失敗すれば例外。個別の記事の失敗は、その記事だけ飛ばす
 
 backend/infra/settings.py
   loadSettings()              () -> Settings
@@ -291,6 +315,7 @@ backend/infra/settings.py
 ## 7. Scrapy 部分
 
 - Spider は URL を引数で受け取る。URL を Spider に固定で書かない。理由: サイトが増えても使えるようにするため。
+- 渡す URL は、記事の一覧ページ。Spider は、一覧ページの記事リンクをたどって、記事ごとのページを取得する(BBC technology。`2system-design.md` の「取得の範囲」)。
 - 設定は定数(`RETRY_TIMES`、`DOWNLOAD_DELAY`、`ROBOTSTXT_OBEY = True`)。理由: 取得先の負荷を抑え、数値を定数にするため。`robots.txt` とは、サイトが「取得してよい範囲」を示すファイルのこと。
 - FastAPI から呼ぶ場合は、別プロセスで実行する。理由: Scrapy は Twisted の reactor を使い、同じプロセスでは再起動できないため。cron から起動するなら、この問題は起きない。
 

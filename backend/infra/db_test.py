@@ -48,6 +48,40 @@ def getFetchURL_error_test(unreachableDatabase):
         db.getFetchURL()
 
 
+def replaceFetchURL_success_test():
+    urlA, urlB, urlC = (f"https://{name}.example/{uuid.uuid4()}" for name in "abc")
+
+    db.replaceFetchURL([urlA, urlB])
+    assert db.getFetchURL() == [urlA, urlB]
+
+    # 一覧に無いURLは削除し、足りないURLは追加する
+    db.replaceFetchURL([urlB, urlC])
+    assert db.getFetchURL() == [urlB, urlC]
+
+    # 2回呼んでも同じ結果
+    db.replaceFetchURL([urlB, urlC])
+    assert db.getFetchURL() == [urlB, urlC]
+
+    # 空の一覧なら、全部消える
+    db.replaceFetchURL([])
+    assert db.getFetchURL() == []
+
+
+def replaceFetchURL_error_test(unreachableDatabase):
+    with pytest.raises(Exception):
+        db.replaceFetchURL(["https://a.example"])
+
+
+def replaceFetchURL_empty_url_error_test():
+    url = f"https://a.example/{uuid.uuid4()}"
+    db.replaceFetchURL([url])
+
+    # 空文字のURLがあれば ValueError で、テーブルは変えない
+    with pytest.raises(ValueError):
+        db.replaceFetchURL(["https://b.example", ""])
+    assert db.getFetchURL() == [url]
+
+
 def saveArticle_success_test(articleId):
     db.saveArticle(Article(articleId, "title", "body"))
 

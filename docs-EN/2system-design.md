@@ -13,7 +13,33 @@ The system handles four areas.
 ## Tables
 **fetchSite table** (the sites to fetch)
 - id (unique, not null)
-- url (the type is undecided)
+- url (the type is undecided. The constraints do not allow duplicates or empty strings)
+
+### Registering the URLs to fetch
+The content of the fetchSite table is made the same as the list written in the code (the constant `FETCH_SITE_URLS`). This time the list has only BBC (`1requirements.md`).
+
+Every time `run_scheduler.py` runs, right after the tables are created, the table is made the same as the list. We do not need to INSERT by hand.
+- A URL that is in the list but not in the table is added.
+- A URL that is in the table but not in the list is deleted. Reason: to apply the end of fetching a site just by removing it from the list, and to avoid fetching it forever because someone forgot to delete it by hand.
+- The result is the same however many times it runs. Reason: it is called at every run, so it must not insert duplicates or cause errors.
+- Only the rows of fetchSite are deleted. Articles already saved are not deleted. Reason: to keep the saved articles and summaries in the list.
+- On failure, it stops with the exception as it is. The additions and deletions are committed together in one step. Reason: to avoid a state where only part of the change is done.
+
+This time the list (`FETCH_SITE_URLS`) has only one URL: `https://www.bbc.com/technology`. This is not an article. It is a page that lists articles.
+
+Reason: if we INSERT URLs by hand, every environment needs manual work, and production (Cloud SQL) needs it every time. If it is in the code, Git keeps the history, and every environment gets the same result.
+
+### Range to fetch (BBC technology)
+- What we take: from the articles on the list page, those published within the last 24 hours (the constant `FETCH_WINDOW_HOURS = 24`).
+- How we count 24 hours: from the time of the run, back to 24 hours before. We compare the publication time and the run time with time zones attached. Reason: so that the difference between Japan time and UTC does not shift the result.
+- Flow: get the list page → collect the article URLs → get the page of each article → read the publication time and drop articles older than 24 hours → pass the rest to the existing flow (save, summarize).
+- The publication time is used only for the 24-hour check. It is not saved in the DB. Reason: we decided not to keep the publication time, and a list sorted by fetch time, newest first, is enough.
+- An article whose publication time cannot be read is skipped, not saved. It is written to the log. Reason: not to mix in articles that we cannot judge as within 24 hours.
+- The range is only the pages that are free to read. We follow `robots.txt` (`4detail-design.md`, chapter 7).
+- Reason for dropping articles older than 24 hours: we run once every morning at 8:00 and take the previous day. This avoids fetching old articles again each time, and keeps the load on the sites and the AI cost low.
+- Note: if one day's run is missed, that day's articles cannot be fetched later (they are dropped after 24 hours). We accept the loss. We do not build a way to fetch them again.
+- Unchecked: how BBC pages are built (the shape of the article links, and where the publication time is written). We will check this on the real pages when we implement it. If BBC changes its page structure, fetching will fail.
+- Duplicates are still judged by id (the hash of the URL). Even if we take 24 hours of articles every day, the same article is saved only once.
 
 **Article table** (articles and summaries)
 - id (unique, not null)
@@ -32,6 +58,13 @@ The flow for delivering articles to readers.
 3. The set of three fields is passed to the API.
 4. On success, the API passes the three items to the frontend.
 
+### Creating the tables when the API starts
+When the API (uvicorn) starts, it creates the tables if they do not exist (`CreateTable`). `run_scheduler.py` also creates them when it runs, as before. Calling it many times does no harm.
+
+Reason: if the API starts first while the DB is still new, the tables do not exist and `GET /articles` always returns 500 (this happened at the first start in Docker). This way, readers do not need to know that they must run `run_scheduler.py` by hand first.
+
+If the API cannot connect to the DB at start-up, or cannot create the tables, it stops with the exception as it is. Reason: not to start accepting requests in a broken state, and to leave the cause in the log.
+
 ### Role of the frontend
 - It only shows the summaries to readers. Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
 - It receives only three items from the API: id, title, and summarizedBody.
@@ -45,7 +78,7 @@ The flow that fetches and summarizes automatically at a fixed time (8:00).
    - For the scheduler, we use supercronic (a cron for containers) in tests. In production, Cloud Scheduler starts Cloud Run Jobs, and the Jobs run `run_scheduler.py` (`3techstack.md`).
    - We do not use separate functions. The time is set on the cron side (the environment variable `SCHEDULE_CRON`), and cron calls `run_scheduler.py`. Reason: the difference in time can be expressed by a setting.
    - Current status: the backend container starts only the API (uvicorn), and cron is not installed. Fetching and summarizing run only when someone runs `run_scheduler.py` by hand.
-   - Current status: how to put URLs into the fetchSite table is undecided. We have to INSERT them by hand.
+   - Registering URLs in the fetchSite table is done by `run_scheduler.py` from the list in the code, as described in "Registering the URLs to fetch" above.
 2. **Fetch (Scrapy is used here)**
    - Take the rows of the fetchSite table one by one, and fetch each site with Scrapy.
    - On error, write it to the log and finish. Return to the handler (the function that manages the order of processing) and take the next URL.

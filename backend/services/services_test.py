@@ -1,7 +1,13 @@
 import pytest
 
+from domain.fetch import FETCH_SITE_URLS
 from domain.models import ARTICLE_LIST_LIMIT, Article
-from services.services import fetchHandler, getHandler, summarizeHandler
+from services.services import (
+    fetchHandler,
+    getHandler,
+    registerFetchSites,
+    summarizeHandler,
+)
 
 URL_A = "https://a.example"
 URL_B = "https://b.example"
@@ -95,3 +101,23 @@ def summarizeHandler_error_test(dependencies, repository, summarizer):
     assert repository.articles["done"].summarizedBody == "既存の要約"
     assert repository.articles["bad"].summarizedBody is None
     assert repository.articles["good"].summarizedBody == "要約:b2"
+
+
+def registerFetchSites_success_test(dependencies, repository):
+    # 一覧に無いURLは消え、一覧と同じになる
+    repository.urls = ["https://old.example"]
+
+    registerFetchSites(dependencies)
+
+    assert repository.urls == FETCH_SITE_URLS
+
+    # 2回呼んでも同じ結果
+    registerFetchSites(dependencies)
+    assert repository.urls == FETCH_SITE_URLS
+
+
+def registerFetchSites_error_test(dependencies, repository):
+    # DBのエラーは、例外のまま伝える
+    repository.shouldFail = True
+    with pytest.raises(RuntimeError, match="db error"):
+        registerFetchSites(dependencies)
