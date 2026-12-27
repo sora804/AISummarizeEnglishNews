@@ -28,18 +28,20 @@ select = ["E4", "E7", "E9", "F", "I", "PLR0913", "PLR2004"]
 [tool.ruff.lint.pylint]
 max-args = 3
 
-# テストは「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4backend-detail-design.md 5章)。
+# テストは test/ フォルダに、製品コードと同じ構成で置く。「元のファイル名_test.py」「関数名_test」で書く(docs-JA/4detail-design.md 5章)。
 # pythonpath: テストから domain.xxx のように import するため。
+# testpaths: テストを探す場所を test/ に限るため。
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["test"]
 python_files = ["*_test.py"]
 python_functions = ["*_test"]
 
-# カバレッジは、テスト自身(*_test.py)や仮想環境を数えず、製品コードだけを測る。
+# カバレッジは、テスト自身(test/)や仮想環境を数えず、製品コードだけを測る。
 # なぜ: テストコードは必ず実行されるので、数に入れると割合が実際より高く見えるため。
 [tool.coverage.run]
 source = ["."]
-omit = ["*_test.py", "conftest.py", ".venv/*"]
+omit = ["test/*", ".venv/*"]
 
 # カバレッジの下限(暫定)。これを下回るとテストが失敗する。
 # なぜ80: 全コードにテストを書く方針で書き忘れを検出しつつ、起動用コードなどテストの価値が低い部分を許すため。

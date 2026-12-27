@@ -40,7 +40,7 @@ flowchart LR
 
 ## 3. ディレクトリ構成
 
-テスト関数を書いたテストファイルは、テスト対象と同じディレクトリに置きます。ファイル名は `元のファイル名_test.py` です。たとえば `services/services.py` のテストは、`services/services_test.py` です。
+backend のテスト関数を書いたテストファイルは、`backend/test/` に、製品コードと同じ構成で置きます。ファイル名は `元のファイル名_test.py` です。たとえば `services/services.py` のテストは、`test/services/services_test.py` です。理由: 製品コードとテストを分けて、イメージや配置物にテストを入れないようにし、探しやすくするためです。
 
 ```
 backend/
@@ -70,6 +70,11 @@ infra/
   connectAI.py geminiAPIの接続部分のみ担当
   scraper.py  Scrapyで記事を取る部分のみ担当
   settings.py .env と環境変数から設定を読む部分のみ担当
+------------
+test/
+  conftest.py 全テストが使う共通の部品(偽のDBなど)
+  api/ domain/ infra/ scheduler/ services/  上の各ディレクトリと同じ構成。テストファイルを置く
+  main_test.py wiring_test.py run_scheduler_test.py  起動部のテスト
 ```
 
 ## 4. 依存ルール
@@ -100,11 +105,11 @@ flowchart TD
 2. `infra` の実物を `services` に渡す(組み立てる)のは、起動部(`wiring.py`。`main.py` と `run_scheduler.py` から呼ぶ)だけ。理由: 組み立ての場所を1か所にして、依存の向きを守るため。
 3. `api` と `scheduler` は、業務判断を書かない。`services` を呼ぶだけ。理由: 同じ処理を、HTTPからも cron からも使えるようにするため。
 4. `infra` 同士は呼び合わない(`db.py` から `connectAI.py` を呼ばない)。理由: 外部との接続を、互いに独立させるため。
-5. 違反は、テストで検出する。たとえば `domain` の import を調べるテストを書く(`domain/dependency_rule_test.py`)。理由: 規則を、人の注意だけに頼らないため。
+5. 違反は、テストで検出する。たとえば `domain` の import を調べるテストを書く(`test/domain/dependency_rule_test.py`)。理由: 規則を、人の注意だけに頼らないため。
 
 ## 5. 用意するクラスと関数
 
-テストは、各ファイルと同じディレクトリに `元のファイル名_test.py` で置きます(3章)。関数名は `テストする関数名_test` にします。ただし、正常系と異常系を1つのテスト関数にすると100行を超えたり、同じ関数だと都合が悪い場合は、`テストする関数名_success_test` か `テストする関数名_error_test` にします。この原則で実装できない場合や、`CLAUDE.md` を守れない場合は、この原則は守らなくてよいです。
+テストは、`backend/test/` に、製品コードと同じ構成で `元のファイル名_test.py` として置きます(3章)。関数名は `テストする関数名_test` にします。ただし、正常系と異常系を1つのテスト関数にすると100行を超えたり、同じ関数だと都合が悪い場合は、`テストする関数名_success_test` か `テストする関数名_error_test` にします。この原則で実装できない場合や、`CLAUDE.md` を守れない場合は、この原則は守らなくてよいです。
 
 ```
 backend/api/api.py
@@ -355,7 +360,7 @@ backend/infra/settings.py
 
 ## 1. ディレクトリ構成
 
-テストファイルは、テスト対象と同じディレクトリに置きます。ファイル名は「元のファイル名_test.tsx(または .ts)」にします(backend と同じ規則)。理由: 規則を1つにして迷わないためです。
+テストファイルは、`frontend/test/` に、製品コードと同じ構成で置きます。ファイル名は「元のファイル名_test.tsx(または .ts)」にします(backend と同じ規則)。理由: 規則を1つにして迷わないためです。製品コードとテストを分けて、イメージにテストを入れないためでもあります。
 
 ```
 frontend/
@@ -369,6 +374,9 @@ components/
 ------------
 lib/
   articles.ts         backendのAPI(GET)を呼び、3項目の空チェックをする。API通信と受け取った値の検証のみ担当
+------------
+test/
+  components/ lib/    上の各ディレクトリと同じ構成。テストファイルを置く(例: test/lib/articles_test.ts)
 ```
 
 役割の分け方(理由: backend の api / domain / infra と同じく、変更の理由ごとに分けるため):
@@ -404,7 +412,7 @@ flowchart TD
 
 ## 3. 用意するコンポーネントと関数
 
-テストは、各ファイルと同じディレクトリに `元のファイル名_test.tsx`(または `.ts`)で置きます(1章)。関数名は `テストする関数名_test` にします(backend と同じ規則)。
+テストは、`frontend/test/` に、製品コードと同じ構成で `元のファイル名_test.tsx`(または `.ts`)として置きます(1章)。関数名は `テストする関数名_test` にします(backend と同じ規則)。
 
 ```
 frontend/app/layout.tsx

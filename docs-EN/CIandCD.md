@@ -75,7 +75,7 @@ The Ruff lint is limited to the basic rules (syntax, unused imports, import orde
 | No function with 4 or more arguments | Done | Ruff `PLR0913`, `lint.pylint.max-args = 3` |
 | Put numbers in constants | Done | Ruff `PLR2004` (magic numbers). Tests use the constants of `fastapi.status` for HTTP statuses |
 | A comment (docstring) on functions | To consider | Ruff `D103` and others (only whether it exists, not its format) |
-| Dependency rule (`api` → `services` → `domain` ← `infra`) | Done | `domain/dependency_rule_test.py` checks the imports |
+| Dependency rule (`api` → `services` → `domain` ← `infra`) | Done | `test/domain/dependency_rule_test.py` checks the imports |
 | No Japanese in function and variable names | No | Review |
 | One purpose per function and per class | No | Review |
 | No dedicated function for logging and error handling | No | Review |

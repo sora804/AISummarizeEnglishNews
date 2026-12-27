@@ -6,7 +6,7 @@ import {
   getApiBaseUrl,
   isArticle,
   parseArticles,
-} from "./articles";
+} from "@/lib/articles";
 
 const VALID_ARTICLE = { id: "a1", title: "題名", summarizedBody: "要約" };
 const BASE_URL = "http://api.test";

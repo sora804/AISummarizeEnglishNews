@@ -71,7 +71,7 @@ Ruff の lint は、基本ルール(構文・未使用import・import順)に、�
 | 引数4つ以上の関数は禁止 | 済 | Ruff `PLR0913`、`lint.pylint.max-args = 3` |
 | 数値は定数に | 済 | Ruff `PLR2004`(マジックナンバー)。テストのHTTPステータスは `fastapi.status` の定数を使う |
 | 関数にコメント(docstring) | 検討 | Ruff `D103` など(有無のみ。中身の形式は見ない) |
-| 依存ルール(`api` → `services` → `domain` ← `infra`) | 済 | `domain/dependency_rule_test.py` が import を調べる |
+| 依存ルール(`api` → `services` → `domain` ← `infra`) | 済 | `test/domain/dependency_rule_test.py` が import を調べる |
 | 関数・変数名に日本語を使わない | しない | レビュー |
 | 1関数1目的、1クラス1目的 | しない | レビュー |
 | ログ・エラー処理を専用関数にしない | しない | レビュー |

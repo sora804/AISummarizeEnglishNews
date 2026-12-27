@@ -1,7 +1,8 @@
 import ast
 from pathlib import Path
 
-DOMAIN_DIR = Path(__file__).parent
+# このファイルは backend/test/domain/ にあるので、2つ上が backend/。調べる対象は backend/domain/
+DOMAIN_DIR = Path(__file__).parents[2] / "domain"
 FORBIDDEN_MODULES = {
     "fastapi", "scrapy", "google", "psycopg", "psycopg2",
     "api", "scheduler", "services", "infra",
@@ -26,7 +27,7 @@ def listImportedModules(path: Path) -> set[str]:
 
 
 def domain_does_not_import_other_layers_success_test():
-    sources = [p for p in DOMAIN_DIR.glob("*.py") if not p.name.endswith("_test.py")]
+    sources = list(DOMAIN_DIR.glob("*.py"))
 
     violations = {p.name: listImportedModules(p) & FORBIDDEN_MODULES for p in sources}
 

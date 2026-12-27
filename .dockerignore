@@ -1,0 +1,33 @@
+# なぜこのファイル: 今は backend と frontend のフォルダを渡してイメージを作るので、このファイルは効かない。
+#   イメージを作る範囲を、リポジトリの一番上に変えたときのために置く。
+# なぜ除外: 本番で動かさないもの(設計書、手順書、AIの設定、テスト)と、秘密情報をイメージに入れないため。
+
+# Git と CI
+.git/
+.github/
+.gitignore
+
+# 設計書・手順書・AIへの指示
+docs-JA/
+docs-EN/
+docs-ja-for-human/
+CLAUDE.md
+GCP_SETUP.md
+README.md
+SECURITY_REVIEW.md
+.claude/
+
+# テスト
+backend/test/
+frontend/test/
+
+# 秘密情報
+.env
+.env.*
+
+# ビルド結果と依存
+node_modules/
+.next/
+.venv/
+__pycache__/
+*.pyc

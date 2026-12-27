@@ -32,8 +32,9 @@ flowchart LR
 ```
 
 # 3. ディレクトリ構成
-テスト関数が書かれたテストファイルは同じディレクトリに配置
+backend のテスト関数が書かれたテストファイルは、`backend/test/` に、製品コードと同じ構成で配置（例: `services/services.py` のテストは `test/services/services_test.py`）
 元のファイル_test.pyの形式でファイル名を命名
+理由: 製品コードとテストを分けて、イメージや配置物にテストを入れないようにし、探しやすくするため
 
 ```
 backend/
@@ -63,6 +64,11 @@ infra/
   connectAI.py geminiAPIの接続部分のみ担当
   scraper.py  Scrapyで記事を取る部分のみ担当
   settings.py .env と環境変数から設定を読む部分のみ担当
+------------
+test/
+  conftest.py 全テストが使う共通の部品（偽のDBなど）
+  api/ domain/ infra/ scheduler/ services/  上の各ディレクトリと同じ構成。テストファイルを置く
+  main_test.py wiring_test.py run_scheduler_test.py  起動部のテスト
 ```
 
 # 4. 依存ルール
@@ -94,7 +100,7 @@ flowchart TD
 5. 違反は、テストで検出する。たとえば `domain` の import を調べるテストを書く。理由: 規則を、人の注意だけに頼らないため。
 
 # 5. 用意するクラスと関数
-テストは、各ファイルと同じディレクトリに `元のファイル名_test.py` で置く（3章）。
+テストは、`backend/test/` に、製品コードと同じ構成で `元のファイル名_test.py` として置く（3章）。
 関数名は `テストする関数名_test`にする。
 ただし、正常系、異常系を1つのテスト関数にすると100行を超えたり、同じ関数だと都合が悪い場合は`テストする関数名_success_test`か`テストする関数名_error_test`にすること。この原則で実装不可能の場合、CLAUDE.mdを守れない場合は上の原則は守らなくていい。
 
@@ -341,7 +347,7 @@ backend/infra/settings.py
 
 # フロントエンド（2system-design.md と 3techstack.md から）
 ## 1. ディレクトリ構成
-テストファイルは、テスト対象と同じディレクトリに置く。ファイル名は「元のファイル名_test.tsx(または.ts)」にする（backendと同じ規則。理由: 規則を1つにして迷わないため）。
+テストファイルは、`frontend/test/` に、製品コードと同じ構成で置く。ファイル名は「元のファイル名_test.tsx(または.ts)」にする（backendと同じ規則。理由: 規則を1つにして迷わないため。製品コードとテストを分けて、イメージにテストを入れないため）。
 
 ```
 frontend/
@@ -355,6 +361,9 @@ components/
 ------------
 lib/
   articles.ts         backendのAPI（GET）を呼び、3項目の空チェックをする。API通信と受け取った値の検証のみ担当
+------------
+test/
+  components/ lib/    上の各ディレクトリと同じ構成。テストファイルを置く（例: test/lib/articles_test.ts）
 ```
 
 役割の分け方（理由: backendの api / domain / infra と同じく、変更の理由ごとに分けるため）:
@@ -387,7 +396,7 @@ flowchart TD
 6. 違反は、テストで検出する。たとえば `lib` の import を調べるテストを書く。理由: 規則を、人の注意だけに頼らないため。
 
 ## 3. 用意するコンポーネントと関数
-テストは、各ファイルと同じディレクトリに `元のファイル名_test.tsx`（または `.ts`）で置く（1章）。
+テストは、`frontend/test/` に、製品コードと同じ構成で `元のファイル名_test.tsx`（または `.ts`）として置く（1章）。
 関数名は `テストする関数名_test` にする（backendと同じ規則）。
 
 ```

@@ -2,8 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
-import { ArticleCard } from "./ArticleCard";
-import { ArticleList, ArticleListView, EMPTY_MESSAGE, ERROR_MESSAGE } from "./ArticleList";
+import { ArticleCard } from "@/components/ArticleCard";
+import { ArticleList, ArticleListView, EMPTY_MESSAGE, ERROR_MESSAGE } from "@/components/ArticleList";
 
 const ARTICLES = [
   { id: "a1", title: "題名1", summarizedBody: "要約1" },

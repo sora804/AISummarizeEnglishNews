@@ -1,9 +1,24 @@
-# なぜ除外: 秘密情報と、イメージに不要なものを入れないため。
+# 方針: 実行に要るものだけをイメージに入れる(要るもの: api/ domain/ infra/ scheduler/ services/ main.py run_scheduler.py wiring.py pyproject.toml uv.lock)。
+# なぜ除外: 秘密情報と、動かすのに要らないものを入れないため(小さくし、漏れる範囲を減らすため)。
+
+# 秘密情報
 .env
 .env.*
+
+# 仮想環境とキャッシュ(ホストの物を持ち込まない。依存はイメージの中で入れ直す)
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
-*_test.py
-conftest.py
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# テスト
+test/
+
+# イメージの作成用で、実行に要らないもの
+Dockerfile
+.dockerignore
+.git/
+.gitignore

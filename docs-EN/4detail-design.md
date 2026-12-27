@@ -40,7 +40,7 @@ flowchart LR
 
 ## 3. Directory structure
 
-A test file with test functions is put in the same directory as the file it tests. The file name is `original_file_name_test.py`. For example, the test of `services/services.py` is `services/services_test.py`.
+A backend test file with test functions is put in `backend/test/`, with the same structure as the product code. The file name is `original_file_name_test.py`. For example, the test of `services/services.py` is `test/services/services_test.py`. Reason: to keep the product code and the tests apart, so that images and deploy files do not contain tests, and to make tests easy to find.
 
 ```
 backend/
@@ -70,6 +70,11 @@ infra/
   connectAI.py Only the connection to the Gemini API
   scraper.py  Only the part that fetches articles with Scrapy
   settings.py Only the part that reads settings from .env and environment variables
+------------
+test/
+  conftest.py Shared parts used by all tests (a fake DB, and so on)
+  api/ domain/ infra/ scheduler/ services/  The same structure as the directories above. Test files go here
+  main_test.py wiring_test.py run_scheduler_test.py  Tests of the start-up part
 ```
 
 ## 4. Dependency rules
@@ -100,11 +105,11 @@ Rules:
 2. Only the start-up part (`wiring.py`, called from `main.py` and `run_scheduler.py`) gives the real `infra` objects to `services` (assembling). Reason: to keep the assembling in one place and keep the direction of dependency.
 3. `api` and `scheduler` do not contain business decisions. They only call `services`. Reason: so that the same processing can be used from both HTTP and cron.
 4. `infra` modules do not call each other (`db.py` does not call `connectAI.py`). Reason: to keep the connections to the outside independent.
-5. We find violations with tests. For example, we write a test that checks the imports of `domain` (`domain/dependency_rule_test.py`). Reason: not to depend only on people's attention.
+5. We find violations with tests. For example, we write a test that checks the imports of `domain` (`test/domain/dependency_rule_test.py`). Reason: not to depend only on people's attention.
 
 ## 5. Classes and functions we prepare
 
-Tests are put in the same directory as each file, as `original_file_name_test.py` (chapter 3). The name of a test function is `name_of_the_tested_function_test`. But if one test function for both the success and error cases would be over 100 lines, or is not suitable for another reason, we use `name_of_the_tested_function_success_test` or `name_of_the_tested_function_error_test`. If this rule cannot be followed, or if it would break `CLAUDE.md`, we do not need to follow it.
+Tests are put in `backend/test/`, with the same structure as the product code, as `original_file_name_test.py` (chapter 3). The name of a test function is `name_of_the_tested_function_test`. But if one test function for both the success and error cases would be over 100 lines, or is not suitable for another reason, we use `name_of_the_tested_function_success_test` or `name_of_the_tested_function_error_test`. If this rule cannot be followed, or if it would break `CLAUDE.md`, we do not need to follow it.
 
 ```
 backend/api/api.py
@@ -355,7 +360,7 @@ Rules for tests:
 
 ## 1. Directory structure
 
-A test file is put in the same directory as the file it tests. The file name is `original_file_name_test.tsx` (or `.ts`), the same rule as the backend. Reason: to have one rule and avoid confusion.
+A test file is put in `frontend/test/`, with the same structure as the product code. The file name is `original_file_name_test.tsx` (or `.ts`), the same rule as the backend. Reason: to have one rule and avoid confusion. It also keeps the product code and the tests apart, so that images do not contain tests.
 
 ```
 frontend/
@@ -369,6 +374,9 @@ components/
 ------------
 lib/
   articles.ts         Calls the backend API (GET) and checks the three fields for empty values. Only API communication and checking the received values
+------------
+test/
+  components/ lib/    The same structure as the directories above. Test files go here (example: test/lib/articles_test.ts)
 ```
 
 How the roles are divided (reason: as with api / domain / infra of the backend, we divide by the reason for change):
@@ -404,7 +412,7 @@ Rules:
 
 ## 3. Components and functions we prepare
 
-Tests are put in the same directory as each file, as `original_file_name_test.tsx` (or `.ts`) (chapter 1). The name of a test function is `name_of_the_tested_function_test` (the same rule as the backend).
+Tests are put in `frontend/test/`, with the same structure as the product code, as `original_file_name_test.tsx` (or `.ts`) (chapter 1). The name of a test function is `name_of_the_tested_function_test` (the same rule as the backend).
 
 ```
 frontend/app/layout.tsx

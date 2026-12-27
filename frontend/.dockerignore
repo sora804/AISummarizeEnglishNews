@@ -1,5 +1,26 @@
-# なぜ除外: ホストのビルド結果と依存をイメージに入れず、秘密情報も入れないため。
-node_modules/
-.next/
+# 方針: ビルドに要るものだけをイメージに入れる(要るもの: app/ components/ lib/ public/ next.config.ts tsconfig.json next-env.d.ts package.json package-lock.json)。
+# なぜ除外: 秘密情報と、ビルド・実行に要らないものを入れないため(小さくし、漏れる範囲を減らすため)。
+
+# 秘密情報
 .env
 .env.*
+
+# ホストの依存とビルド結果(イメージの中で入れ直す、作り直す)
+node_modules/
+.next/
+tsconfig.tsbuildinfo
+
+# テストと、テスト・検査の設定
+test/
+vitest.config.mts
+eslint.config.mjs
+
+# 説明書き
+README.md
+AGENTS.md
+
+# イメージの作成用で、実行に要らないもの
+Dockerfile
+.dockerignore
+.git/
+.gitignore
