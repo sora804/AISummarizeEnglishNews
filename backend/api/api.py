@@ -27,7 +27,11 @@ def getRouter(dependencies: HandlerDependencies) -> APIRouter:
         try:
             # 取得日時は、タイムゾーン付きのISO 8601文字列(例: +00:00)で返す
             return [
-                {**asdict(item), "fetchedAt": item.fetchedAt.isoformat()}
+                {
+                    **asdict(item),
+                    # getRule が None を弾くので、ここでは型を絞るためだけの分岐
+                    "fetchedAt": item.fetchedAt.isoformat() if item.fetchedAt else None,
+                }
                 for item in getHandler(dependencies)
             ]
         except Exception:

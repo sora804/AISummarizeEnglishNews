@@ -47,7 +47,8 @@ def getSourceRule_success_test():
         ArticleSource("", "題名", "body", FETCHED_AT),
         ArticleSource("1", "", "body", FETCHED_AT),
         ArticleSource("1", "題名", "", FETCHED_AT),
-        ArticleSource("1", "題名", "body", None),
+        # 型に反する None を、実行時の検査が弾くかを見るため意図的に渡す
+        ArticleSource("1", "題名", "body", None),  # type: ignore[arg-type]
     ],
 )
 def getSourceRule_error_test(source):
