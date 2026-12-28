@@ -127,7 +127,7 @@ backend/services/dependencies.py
   HandlerDependencies       外部部品（repository, scraper, summarizer）のまとめ
 
 backend/services/services.py
-  getHandler                新しい順に20件を取り、3項目を検査して返す（要約済みの記事だけ）
+  getHandler                新しい順に20件を取り、4項目を検査して返す（要約済みの記事だけ）
   registerFetchSites        取得先URLの一覧（FETCH_SITE_URLS）と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
@@ -138,13 +138,13 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/models.py
   Article                   記事（id, title, fetchedBody, summarizedBody）
-  SummarizedItem            GETで返す3項目（id, title, summarizedBody）
+  SummarizedItem            GETで返す4項目（id, title, summarizedBody, fetchedAt）
   ArticleRepository         DB操作の約束（infra/db.py が満たす）
   Summarizer                要約の約束（infra/connectAI.py が満たす）
   Scraper                   取得の約束（infra/scraper.py が満たす）
 
 backend/domain/HTTPreq.py
-  getRule                   GETで返す3項目が全て非空か検査する
+  getRule                   GETで返す4項目が全て非空か検査する
 
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
@@ -169,7 +169,7 @@ backend/infra/db.py
   getArticleIds             全記事のidを返す
   saveSummarizedItem        要約と翻訳した題名を保存する
   deleteSummarizedBefore    要約日時が境目の時刻以前の行を削除する
-  getSummarizedItem         3項目を新しい順に取る（要約済みの記事だけ）
+  getSummarizedItem         4項目を新しい順に取る（要約済みの記事だけ）
 
 backend/infra/connectAI.py
   connectGminiAPI           geminiAPIと接続する部分のみ担当
@@ -194,7 +194,7 @@ backend/infra/settings.py
 クラスの型:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
-SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str }
+SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedAt: datetime }（API で返すときは、タイムゾーン付きのISO 8601文字列にする）
 ArticleRepository    (backend/domain/models.py)  db.py の関数（getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem）と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
@@ -210,7 +210,7 @@ SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int。48
 backend/api/api.py
   getRouter(dependencies)     (dependencies: HandlerDependencies) -> APIRouter
                               GET /articles を持つルーターを作る。API の約束は 2system-design.md の「記事一覧API」
-                              成功: 200 と、{id, title, summarizedBody} の配列（新しい順に最大20件。要約済みの記事だけ）
+                              成功: 200 と、{id, title, summarizedBody, fetchedAt} の配列（新しい順に最大20件。要約済みの記事だけ）
                               失敗: 500 と {"detail": "internal error"}（内部の詳細は返さず、logに残す）
 
 backend/main.py
@@ -235,7 +235,7 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              新しい順に20件。3項目に空があれば ValueError。DBのエラーはそのまま伝える
+                              新しい順に20件。4項目に空があれば ValueError。DBのエラーはそのまま伝える
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               FETCH_SITE_URLS と同じになるよう、repository の replaceFetchURL を呼ぶ。失敗は例外のまま伝える
@@ -260,7 +260,7 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              3項目が全て非空か検査する。空が1つでもあれば ValueError（未要約の記事は getSummarizedItem が除くので、空があれば異常）
+                              4項目が全て非空か検査する。空が1つでもあれば ValueError（未要約の記事は getSummarizedItem が除くので、空があれば異常）
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -357,10 +357,10 @@ app/
 ------------
 components/
   ArticleList.tsx     lib から記事を取り、カードを並べる。記事が0件・エラーのときの表示もここ
-  ArticleCard.tsx     記事1件の表示（title と summarizedBody）。API は呼ばない
+  ArticleCard.tsx     記事1件の表示（title、fetchedAt、summarizedBody）。API は呼ばない
 ------------
 lib/
-  articles.ts         backendのAPI（GET）を呼び、3項目の空チェックをする。API通信と受け取った値の検証のみ担当
+  articles.ts         backendのAPI（GET）を呼び、4項目の空チェックと、fetchedAt が日時として読めるかの確認をする。API通信と受け取った値の検証のみ担当
 ------------
 test/
   components/ lib/    上の各ディレクトリと同じ構成。テストファイルを置く（例: test/lib/articles_test.ts）
@@ -411,13 +411,14 @@ frontend/components/ArticleList.tsx
   ArticleListView       記事の配列を一覧にする。0件なら案内文を出す。取得はしない
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           記事1件の表示（title と summarizedBody）
+  ArticleCard           記事1件の表示（title、fetchedAt、summarizedBody）
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         接続先URLを返す。環境変数 API_BASE_URL、なければ既定値
   fetchArticles         backend の GET /articles を呼ぶ。通信のみ担当
   parseArticles         応答を記事の配列にする。1件でも不正なら例外
-  isArticle             1件が、3項目とも空でない文字列か調べる
+  isArticle             1件が、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
+  formatFetchedAt       fetchedAt を、日本時間の「2026/12/28 17:00」の形の文字列にする
 ```
 
 ArticleList と ArticleListView を分ける理由: 取得（通信）と表示を分け、表示だけを、偽の記事でテストできるようにするため。
@@ -440,7 +441,7 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string }
+  type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string }
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -448,7 +449,9 @@ frontend/lib/articles.ts
   parseArticles(data)         (data: unknown) -> Article[]
                               配列でない、または不正な項目が1件でもあれば例外
   isArticle(item)             (item: unknown) -> item is Article
-                              3項目とも、空でない文字列なら true
+                              4項目とも空でない文字列で、fetchedAt が日時として読めれば true
+  formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
+                              日本時間（Asia/Tokyo）の「yyyy/MM/dd HH:mm」にする。日時として読めなければ例外（isArticle で検査済みのため、通常は起きない）
 ```
 
 `unknown` を使う理由: APIの応答は、実行するまで中身が分からないため。`isArticle` と `parseArticles` で確かめてから `Article` として扱う。
