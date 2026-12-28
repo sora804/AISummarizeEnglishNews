@@ -1,14 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MockLink, useMockLinkStatus } from "./nextLinkMock";
 vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("next/link", () => ({ default: MockLink, useLinkStatus: useMockLinkStatus }));
 
-import { ArticleCard } from "@/components/ArticleCard";
 import { ArticleList, ArticleListView, EMPTY_MESSAGE, ERROR_MESSAGE } from "@/components/ArticleList";
-
-const ARTICLES = [
-  { id: "a1", title: "題名1", summarizedBody: "要約1" },
-  { id: "a2", title: "題名2", summarizedBody: "要約2" },
-];
+import { API_ARTICLES, ARTICLES, FETCHED_AT_TEXT } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -16,15 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("ArticleCard", () => {
-  it("題名と要約を表示する(成功)", () => {
-    render(<ArticleCard article={ARTICLES[0]} />);
-    expect(screen.getByRole("heading", { name: "題名1" })).toBeTruthy();
-    expect(screen.getByText("要約1")).toBeTruthy();
-  });
-});
-
-describe("ArticleListView", () => {
+describe("ArticleListView_test", () => {
   it("記事を件数分表示する(成功)", () => {
     render(<ArticleListView articles={ARTICLES} />);
     expect(screen.getAllByRole("article")).toHaveLength(ARTICLES.length);
@@ -36,11 +25,12 @@ describe("ArticleListView", () => {
   });
 });
 
-describe("ArticleList", () => {
-  it("取得できたら一覧を表示する(成功)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ARTICLES }));
+describe("ArticleList_test", () => {
+  it("取得できたら、整形済みの日時つきで一覧を表示する(成功)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => API_ARTICLES }));
     render(await ArticleList());
     expect(screen.getAllByRole("article")).toHaveLength(ARTICLES.length);
+    expect(screen.getAllByText(`取得 ${FETCHED_AT_TEXT}`)).toHaveLength(ARTICLES.length);
   });
 
   it("取得に失敗したら固定のエラー文を出し、詳細は出さない(失敗)", async () => {

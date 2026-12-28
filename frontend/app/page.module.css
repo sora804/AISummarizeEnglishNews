@@ -5,7 +5,15 @@
   padding: 40px 20px;
 }
 
+/* 経済紙の題字の罫線のように、見出しの下に差し色の線を引く */
 .heading {
+  font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
   font-size: 1.6rem;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--accent);
   margin-bottom: 24px;
+}
+
+.message {
+  margin-bottom: 12px;
 }

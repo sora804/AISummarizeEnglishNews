@@ -1,0 +1,19 @@
+/* ボタンに見えるリンク(「元ソースを見る」「トップページに戻る」)。6screen-design.md の5章 */
+.button {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 1rem;
+  background: var(--foreground);
+  color: var(--surface);
+}
+
+.button:hover {
+  background: var(--accent);
+}
+
+/* キーボードで選んだとき、今どこにいるか分かるようにする */
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

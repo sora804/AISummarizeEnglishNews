@@ -2,8 +2,8 @@ import logging
 from datetime import datetime, timezone
 
 from domain.fetch import FETCH_SITE_URLS, fetchRule
-from domain.HTTPreq import getRule
-from domain.models import ARTICLE_LIST_LIMIT, Article, SummarizedItem
+from domain.HTTPreq import getRule, getSourceRule
+from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleSource, SummarizedItem
 from domain.retention import getRetentionCutoff
 from domain.summarize import summarizeRule
 from services.dependencies import HandlerDependencies
@@ -11,7 +11,7 @@ from services.dependencies import HandlerDependencies
 
 def getHandler(dependencies: HandlerDependencies) -> list[SummarizedItem]:
     """
-    新しい順に20件を取り、3項目が非空か検査して返す
+    新しい順に20件を取り、4項目が非空か検査して返す
     @param dependencies: 外部部品のまとめ
     @return: 検査済みの一覧。空の項目があれば ValueError
     """
@@ -19,11 +19,36 @@ def getHandler(dependencies: HandlerDependencies) -> list[SummarizedItem]:
     # DBから新しい順に取る。DBのエラーはそのまま伝える
     items = dependencies.repository.getSummarizedItem(ARTICLE_LIST_LIMIT)
 
-    # 3項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
+    # 4項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
     try:
         return getRule(items)
     except ValueError:
-        logging.exception("GETで返す3項目に空があります")
+        logging.exception("GETで返す4項目に空があります")
+        raise
+
+
+def getSourceHandler(
+    articleId: str, dependencies: HandlerDependencies
+) -> ArticleSource:
+    """
+    idの記事1件(元ソース用の4項目)を取り、検査して返す(要約済みの記事だけ)
+    @param articleId: 記事のid
+    @param dependencies: 外部部品のまとめ
+    @return: 検査済みの元ソース。無い・未要約なら LookupError、空の項目があれば ValueError
+    """
+
+    # DBから1件取る。DBのエラーはそのまま伝える。無い・未要約は、削除済みとして普通に起きる
+    source = dependencies.repository.getArticleSource(articleId)
+    if source is None:
+        raise LookupError(f"article not found: {articleId}")
+
+    # 4項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
+    try:
+        return getSourceRule(source)
+    except ValueError:
+        logging.exception(
+            "GET /articles/{id} で返す4項目に空があります: id=%s", articleId
+        )
         raise
 
 

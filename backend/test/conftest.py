@@ -2,8 +2,11 @@ from datetime import datetime, timezone
 
 import pytest
 
-from domain.models import Article, SummarizedItem
+from domain.models import Article, ArticleSource, SummarizedItem
 from services.dependencies import HandlerDependencies
+
+# 偽のDBが記事に付ける取得日時(テストで値を比べられるよう固定する)
+FAKE_FETCHED_AT = datetime(2026, 12, 28, 8, 0, tzinfo=timezone.utc)
 
 
 class FakeRepository:
@@ -63,11 +66,22 @@ class FakeRepository:
             raise RuntimeError("db error")
         # 本物の db と同じく、要約済みの記事だけを返す
         items = [
-            SummarizedItem(a.id, a.title, a.summarizedBody)
+            SummarizedItem(a.id, a.title, a.summarizedBody, FAKE_FETCHED_AT)
             for a in self.articles.values()
             if a.summarizedBody
         ]
         return items[:limit]
+
+    def getArticleSource(self, articleId: str) -> ArticleSource | None:
+        if self.shouldFail:
+            raise RuntimeError("db error")
+        # 本物の db と同じく、無い記事と未要約の記事は None
+        article = self.articles.get(articleId)
+        if article is None or not article.summarizedBody:
+            return None
+        return ArticleSource(
+            article.id, article.title, article.fetchedBody, FAKE_FETCHED_AT
+        )
 
 
 class FakeScraper:
@@ -97,6 +111,11 @@ class FakeSummarizer:
         if fetchedTitle in self.failingTitles:
             raise RuntimeError("gemini error")
         return (f"JA:{fetchedTitle}", f"要約:{fetchedBody}")
+
+
+@pytest.fixture
+def fakeFetchedAt() -> datetime:
+    return FAKE_FETCHED_AT
 
 
 @pytest.fixture

@@ -1,7 +1,12 @@
 /* OSのダーク/ライト設定に関係なく、全員に同じ配色を見せるため色を固定する */
+/* 配色は「経済紙」。値と理由は 6screen-design.md の5章 */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fdf1e3;
+  --surface: #fffaf3;
+  --foreground: #2b2118;
+  --muted: #6b5a4a;
+  --accent: #0f5c4d;
+  --border: color-mix(in srgb, var(--foreground) 15%, transparent);
   color-scheme: light;
 }
 

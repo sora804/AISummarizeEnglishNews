@@ -113,7 +113,7 @@ Tests are put in `backend/test/`, with the same structure as the product code, a
 
 ```
 backend/api/api.py
-  getRouter                 Makes a router that has GET /articles
+  getRouter                 Makes a router that has GET /articles and GET /articles/{id}
 
 backend/main.py
   createApp                 Makes the FastAPI app and registers the router
@@ -134,7 +134,8 @@ backend/services/dependencies.py
   HandlerDependencies       A group of outside parts (repository, scraper, summarizer)
 
 backend/services/services.py
-  getHandler                Takes the newest 20, checks the three fields, and returns them (only summarized articles)
+  getHandler                Takes the newest 20, checks the four fields, and returns them (only summarized articles)
+  getSourceHandler          Takes one article by id (the four fields for the original-source page), checks it, and returns it (only summarized articles)
   registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
   fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler and deleteExpiredArticles in this order
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
@@ -145,13 +146,15 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/models.py
   Article                   An article (id, title, fetchedBody, summarizedBody)
-  SummarizedItem            The three fields returned by GET (id, title, summarizedBody)
+  SummarizedItem            The four fields returned by GET /articles (id, title, summarizedBody, fetchedAt)
+  ArticleSource             The four fields returned by GET /articles/{id} (id, title, fetchedBody, fetchedAt)
   ArticleRepository         The contract of DB operations (infra/db.py satisfies it)
   Summarizer                The contract of summarizing (infra/connectAI.py satisfies it)
   Scraper                   The contract of fetching (infra/scraper.py satisfies it)
 
 backend/domain/HTTPreq.py
-  getRule                   Checks that all three fields returned by GET are not empty
+  getRule                   Checks that all four fields returned by GET /articles are not empty
+  getSourceRule             Checks that all four fields returned by GET /articles/{id} are not empty
 
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
@@ -176,7 +179,8 @@ backend/infra/db.py
   getArticleIds             Returns the ids of all articles
   saveSummarizedItem        Saves the summary and the translated title
   deleteSummarizedBefore    Deletes rows whose summarized time is at or before the boundary time
-  getSummarizedItem         Gets the three fields, newest first (only summarized articles)
+  getSummarizedItem         Gets the four fields, newest first (only summarized articles)
+  getArticleSource          Gets one article by id, as the four fields for the original-source page (only summarized articles)
 
 backend/infra/connectAI.py
   connectGminiAPI           Only connects to the Gemini API
@@ -201,8 +205,9 @@ backend/infra/settings.py
 Types of the classes:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
-SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str }
-ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem)
+SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedAt: datetime } (when returned by the API, it becomes an ISO 8601 string with a time zone)
+ArticleSource        (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, fetchedAt: datetime } (when returned by the API, fetchedAt becomes an ISO 8601 string with a time zone)
+ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleSource)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
@@ -218,9 +223,10 @@ How to read: after `functionName(argumentName: type, ...) -> return type`, the n
 ```
 backend/api/api.py
   getRouter(dependencies)     (dependencies: HandlerDependencies) -> APIRouter
-                              Makes a router that has GET /articles. The API agreement is "Article list API" in 2system-design.md
-                              Success: 200 and an array of {id, title, summarizedBody} (newest first, up to 20; only summarized articles)
+                              Makes a router that has GET /articles and GET /articles/{id}. The API agreements are "Article list API" and "Single article API" in 2system-design.md
+                              Success: 200 and an array of {id, title, summarizedBody, fetchedAt} (newest first, up to 20; only summarized articles)
                               Failure: 500 and {"detail": "internal error"} (no internal details are returned; they go to the log)
+                              GET /articles/{id}: success is 200 and {id, title, fetchedBody, fetchedAt}. If there is no such article, or it is not summarized, 404 and {"detail": "not found"} (the LookupError of getSourceHandler becomes 404). Other failures (ValueError, DB errors) are 500 and {"detail": "internal error"}. The API agreement is "Single article API" in 2system-design.md
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
@@ -244,7 +250,10 @@ backend/scheduler/scheduler.py
 ---------------------------------------
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
-                              The newest 20. ValueError if any of the three fields is empty. DB errors are passed on as they are
+                              The newest 20. ValueError if any of the four fields is empty. DB errors are passed on as they are
+  getSourceHandler(articleId, dependencies)
+                              (articleId: str, dependencies: HandlerDependencies) -> ArticleSource
+                              Gets one article with getArticleSource of the repository. LookupError if it returns None (no such article, or not summarized). ValueError if any of the four fields is empty. DB errors are passed on as they are
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               Calls replaceFetchURL of the repository so that the table matches FETCH_SITE_URLS. A failure is passed on as an exception
@@ -269,7 +278,9 @@ backend/services/services.py
 ---------------------------------------
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
-                              Checks that all three fields are not empty. ValueError if even one is empty (getSummarizedItem removes articles without a summary, so an empty field is a problem)
+                              Checks that all four fields are not empty. ValueError if even one is empty (getSummarizedItem removes articles without a summary, so an empty field is a problem)
+  getSourceRule(source)       (source: ArticleSource) -> ArticleSource
+                              Checks that all four fields are not empty. ValueError if even one is empty (getArticleSource removes articles without a summary, so an empty field is a problem)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -308,6 +319,8 @@ backend/infra/db.py
                               Deletes rows whose summarized time is at or before cutoff, and returns the number of deleted rows (confirmed in one step). It does not delete rows that are not summarized. ValueError if there is no time zone. On failure, nothing is changed
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
                               Newest first. Only rows whose summarized_body is neither NULL nor an empty string (filtered in SQL. Reason: so that rows without a summary do not take places in LIMIT). It does not check for empty fields (the check is getRule in domain)
+  getArticleSource(articleId) (articleId: str) -> ArticleSource | None
+                              None if there is no row for the id, or summarized_body is NULL or an empty string (filtered in SQL. Reason: so that an article without a summary cannot be seen by typing its URL. See "Single article API" in 2system-design.md). It does not check for empty fields (the check is getSourceRule in domain)
 
 backend/infra/connectAI.py
   connectGminiAPI()           () -> genai.Client
@@ -348,7 +361,7 @@ backend/infra/settings.py
 
 ## 8. Order of working with TDD
 
-We make each function in this order: "write a test (it fails) → make it pass with minimal code → clean up". Reason: if we decide the input and output first, the types in this document become the tests as they are.
+We make each function in this order: "write a test (it fails) → make it pass with minimal code → clean up". For how to proceed, see `5how-to-code.md` (common to the backend and the frontend). Reason: if we decide the input and output first, the types in this document become the tests as they are.
 
 Rules for tests:
 - Write both success cases and failure cases (`CLAUDE.md`).
@@ -367,13 +380,18 @@ frontend/
 app/
   layout.tsx          The frame common to all screens (the HTML skeleton)
   page.tsx            The article list screen. Only places components (only assembles the screen)
+  articles/[id]/page.tsx  The original-source screen (/articles/[id]). Only places components (only assembles the screen)
+  articles/[id]/not-found.tsx  The screen for when the original source is not found (shown when notFound() is called. The HTTP status is 404)
 ------------
 components/
   ArticleList.tsx     Gets articles from lib and places the cards. It also shows the display for 0 articles and for errors
-  ArticleCard.tsx     Shows one article (title and summarizedBody). It does not call the API
+  ArticleCard.tsx     Shows one article (title, fetchedAt, summarizedBody, and the link to the original source). It does not call the API
+  ArticleHeader.tsx   One line of title and fetch time. Used by both ArticleCard and ArticleSourceView (Reason: to keep the look the same and to fix it in one place)
+  ArticleSourceLoader.tsx   Gets the original source from lib and passes it to ArticleSourceView. It calls notFound() when the article is not found. It also shows the display for errors
+  SourceLink.tsx      The "View original source" link. While the page is moving, it shows "Loading...". It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
 ------------
 lib/
-  articles.ts         Calls the backend API (GET) and checks the three fields for empty values. Only API communication and checking the received values
+  articles.ts         Calls the backend API (GET), checks the four fields for empty values, checks that fetchedAt can be read as a date and time, and formats the time (fetchedAtText). Only API communication, checking the received values, and formatting for display
 ------------
 test/
   components/ lib/    The same structure as the directories above. Test files go here (example: test/lib/articles_test.ts)
@@ -382,7 +400,7 @@ test/
 How the roles are divided (reason: as with api / domain / infra of the backend, we divide by the reason for change):
 - app: which screen shows what. It does not know the inside of the display parts
 - components: how to show articles. It leaves the exchange with the API to lib
-- lib: how to talk to the API. It does not know how the screen looks
+- lib: how to talk to the API. It also turns the received values into a form the screen can use (a string of Japan time). It does not know how the screen looks
 
 ## 2. Dependency rules
 
@@ -399,13 +417,13 @@ flowchart TD
 | Directory | Role | May depend on | Must not depend on |
 | --- | --- | --- | --- |
 | `app` | Assembles the screen | `components` | `lib` |
-| `components` | Display. Only `ArticleList` calls `lib` to get articles | `lib` | `app` |
-| `lib` | API communication and checking the received values | None | `app`, `components`, React, Next.js |
+| `components` | Display. Only `ArticleList` and `ArticleSourceLoader` call `lib` to get articles. The other parts use only the types of `lib` | `lib` | `app` |
+| `lib` | API communication, checking the received values, and formatting the time for display | None | `app`, `components`, React, Next.js |
 
 Rules:
 1. `lib` does not import React or Next.js. Reason: so that the tests of communication and checking do not break when we change the display parts.
 2. Only `lib/articles.ts` calls the backend with `fetch`. Reason: to keep the URL and the checks in one place, so API changes are easy to handle.
-3. `ArticleCard` imports only the type (`Article`) from `lib`, and does not call functions. Reason: so that the display part can be tested only with the data we pass.
+3. The display-only parts (`ArticleCard`, `ArticleHeader`, `ArticleListView`, `ArticleSourceView`) import only the types (`Article`, `ArticleSource`) from `lib`, and do not call functions. `lib` formats the time (`formatFetchedAt`) when it reads the response, and the parts only show the formatted string (`fetchedAtText`). Reason: so that the display part can be tested only with the data we pass.
 4. `app` does not fetch or shape data. Reason: not to mix assembling the screen with handling the data.
 5. The API URL is taken only through `getApiBaseUrl`, and is not written in the code (see "Things forbidden to hard-code" in `2system-design.md`). Reason: it changes in each environment.
 6. We find violations with tests. For example, we write a test that checks the imports of `lib`. Reason: not to depend only on people's attention.
@@ -420,30 +438,59 @@ frontend/app/layout.tsx
 
 frontend/app/page.tsx
   Home                  Shows a heading and places ArticleList. Shows "Loading" while fetching
+
+frontend/app/articles/[id]/page.tsx
+  ArticleSourcePage     Shows a heading and places ArticleSourceLoader. It does not use Suspense (Reason: if we start sending the frame first, the HTTP status is fixed at 200, and we cannot make a real 404. Chapter 3 of 6screen-design.md)
+
+frontend/app/articles/[id]/not-found.tsx
+  ArticleNotFound       Shows "記事が見つかりません。記事は、要約から48時間たつと削除されます。" (Article not found. An article is deleted 48 hours after its summary.) and "トップページに戻る" (Back to top page)
 ---------------------------------------
 frontend/components/ArticleList.tsx
   ArticleList           Gets articles from lib and passes them to ArticleListView. Shows an error message if fetching fails
   ArticleListView       Makes a list from an array of articles. Shows a guide message for 0 articles. It does not fetch
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           Shows one article (title and summarizedBody)
+  ArticleCard           Shows one article (ArticleHeader, summarizedBody, and SourceLink)
+
+frontend/components/SourceLink.tsx
+  SourceLink            The "View original source" link (`/articles/{id}`). While the page is moving, it shows "Loading..."
+
+frontend/components/ArticleHeader.tsx
+  ArticleHeader         One line of title and fetch time (the formatted fetchedAtText in a time tag). It does not format
+
+frontend/components/ArticleSourceLoader.tsx
+  ArticleSourceLoader   Gets the original source from lib and passes it to ArticleSourceView. Calls notFound() if not found (a real 404), and shows an error message if fetching fails
+  ArticleSourceView     Shows one original source (ArticleHeader, fetchedBody, and the "Back to top page" link). It does not fetch
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         Returns the address. The environment variable API_BASE_URL, or the default value if it is not set
   fetchArticles         Calls GET /articles of the backend. Only communication
-  parseArticles         Makes an array of articles from the response. An exception if even one item is invalid
-  isArticle             Checks that one item has all three fields as non-empty strings
+  parseArticles         Makes an array of articles from the response (adds the result of formatFetchedAt to each article as fetchedAtText). An exception if even one item is invalid
+  isArticle             Checks that one item has all four fields as non-empty strings, and that fetchedAt can be read as a date and time
+  formatFetchedAt       Turns fetchedAt into a string of Japan time like "2026/12/28 17:00"
+  fetchArticleSource    Calls GET /articles/{id} of the backend. Only communication
+  parseArticleSource    Makes one original source from the response (adds fetchedAtText). An exception if invalid
+  isArticleSource       Checks that the response has all four fields as non-empty strings, and that fetchedAt can be read as a date and time
+  isValidDateText       Checks that a string can be read as a date and time. Used by both isArticle and isArticleSource (Reason: not to write the same check in two places)
 ```
 
 The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
 
 ## 4. Input and output (types) of the functions
 
-We write them to match the type in the code (`Article` in `lib/articles.ts`). For the API agreement (URL, success and failure responses), see "Article list API" in `2system-design.md`. `fetchArticles` and `parseArticles` here follow that agreement. Reason: so that they do not differ from the backend.
+We write them to match the type in the code (`Article` in `lib/articles.ts`). For the API agreement (URL, success and failure responses), see "Article list API" and "Single article API" in `2system-design.md`. `fetchArticles`, `parseArticles`, `fetchArticleSource`, and `parseArticleSource` here follow that agreement. Reason: so that they do not differ from the backend.
 
 ```
 frontend/app/page.tsx
   Home()                      () -> JSX.Element
+
+frontend/app/articles/[id]/page.tsx
+  ArticleSourcePage(props)    ({ params: Promise<{ id: string }> }) -> Promise<JSX.Element>
+                              Takes id from params and passes it to ArticleSourceLoader. It is not wrapped in Suspense
+
+frontend/app/articles/[id]/not-found.tsx
+  ArticleNotFound()           () -> JSX.Element
+                              Returns the element that tells the article is not found (no props)
 
 frontend/components/ArticleList.tsx
   ArticleList()               () -> Promise<JSX.Element>
@@ -453,21 +500,68 @@ frontend/components/ArticleList.tsx
 
 frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
+                              "View original source" uses SourceLink
+
+frontend/components/SourceLink.tsx
+  SourceLink(props)           ({ id: string }) -> JSX.Element
+                              A link (a tag) to `/articles/{id}`. While the page is moving (useLinkStatus is pending), it changes the text to "Loading..."
+
+frontend/components/ArticleHeader.tsx
+  ArticleHeader(props)        ({ title: string, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
+                              fetchedAt is used for datetime of the time tag, and fetchedAtText is used for display
+
+frontend/components/ArticleSourceLoader.tsx
+  ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
+                              If fetchArticleSource returns null, it calls notFound() (Next.js throws a special exception, ArticleNotFound is shown, and the HTTP status becomes 404). On any other exception, it does not throw. It returns an element with an error message (details are not shown on the screen; they go to the log)
+  ArticleSourceView(props)    ({ source: ArticleSource }) -> JSX.Element
 ---------------------------------------
 frontend/lib/articles.ts
-  type Article                { id: string, title: string, summarizedBody: string }
+  type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
+  type ArticleSource          { id: string, title: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
+                              fetchedAt is the ISO 8601 string the API returned. fetchedAtText is for display in Japan time, added by lib (the API does not return it)
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
                               An exception if the HTTP status is not 2xx
   parseArticles(data)         (data: unknown) -> Article[]
-                              An exception if it is not an array, or if even one item is invalid
+                              An exception if it is not an array, or if even one item is invalid. Adds fetchedAtText to each item
   isArticle(item)             (item: unknown) -> item is Article
-                              true if all three fields are non-empty strings
+                              true if all four fields are non-empty strings and fetchedAt can be read as a date and time
+  formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
+                              Makes "yyyy/MM/dd HH:mm" in Japan time (Asia/Tokyo). An exception if it cannot be read as a date and time (it is already checked by isArticle and isArticleSource, so this normally does not happen). Only parseArticles and parseArticleSource call it (the parts do not)
+  fetchArticleSource(baseUrl, id)
+                              (baseUrl: string, id: string) -> Promise<ArticleSource | null>
+                              null for 404 (Reason: a deleted article is a normal event, not a problem). An exception for anything other than 404 and 2xx. id is encoded before it goes into the URL (Reason: so that symbols in the id do not make a different URL)
+  parseArticleSource(data)    (data: unknown) -> ArticleSource
+                              An exception if invalid. Adds fetchedAtText
+  isArticleSource(item)       (item: unknown) -> item is ArticleSource
+                              true if all four fields are non-empty strings and fetchedAt can be read as a date and time
+  isValidDateText(text)       (text: string) -> boolean
+                              true if it can be read as a date and time
 ```
 
 Why we use `unknown`: we do not know what an API response contains until we run the program. We check it with `isArticle` and `parseArticles` before we treat it as `Article`.
 
 ## 5. Order of working with TDD
 
-Not written (in `docs-JA`, this is only a heading with no content). For a general explanation of how we work, see `5how-to-code.md`.
+We make each function in this order: "write a test (it fails) → make it pass with minimal code → clean up". For how to proceed, see `5how-to-code.md` (common to the backend and the frontend). We go in the reverse direction of the dependencies (`lib` → `components` → `app`). Reason: if we build the side that others depend on (`lib`) first, the tests of the parts we build later can use the real types and functions of `lib`.
+
+Rules for tests:
+- Write both success cases and failure cases (`CLAUDE.md`).
+- Tests do not call the real backend. We replace `fetch` with a fake. Reason: tests can run even when the backend is not running, and the result is the same every time.
+- Tests of display parts get fake `Article` and `ArticleSource` objects. Reason: to check only the display (rule 3 of the dependency rules).
+
+Order:
+| # | Target | Tests to write first (success / failure) |
+|---|---|---|
+| 1 | `lib`: `isValidDateText` | A date and time in ISO 8601 is true / a string that is not a date and time is false |
+| 2 | `lib`: `formatFetchedAt` | A UTC date and time becomes "yyyy/MM/dd HH:mm" in Japan time (including a case that crosses the date) / an exception if it is not a date and time |
+| 3 | `lib`: `isArticle`, `parseArticles` | If the four fields are there, an array with `fetchedAtText` / an exception if a field is empty, a type is wrong, it is not an array, or the date and time cannot be read |
+| 4 | `lib`: `fetchArticles`, `getApiBaseUrl` | An array of articles for 200 / an exception for anything other than 2xx. The value of the environment variable if it is set, the default value if not |
+| 5 | `lib`: `isArticleSource`, `parseArticleSource` | If the four fields are there, the result has `fetchedAtText` / an exception if a field is empty, a type is wrong, or the date and time cannot be read |
+| 6 | `lib`: `fetchArticleSource` | The original source for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
+| 7 | `components`: `ArticleHeader`, `SourceLink`, `ArticleCard` | The title, "取得" (fetched) with the date and time, the summary, and the link target of "View original source" (`/articles/{id}`) are shown / the date and time is shown even for a long title. SourceLink shows "Loading..." while moving (pending), and "View original source" otherwise |
+| 8 | `components`: `ArticleListView`, `ArticleList` | Articles are listed / a guide message for 0 articles. If fetching fails, an error message (`role="alert"`) without details |
+| 9 | `components`: `ArticleSourceView`, `ArticleSourceLoader` | The title, the date and time, the English body (`lang="en"`), and "Back to top page" are shown / `notFound()` is called for null, and an error message for an exception |
+| 10 | `app`: `Home`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the original source) are placed. The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page" / `Home` shows "Loading" while fetching. `ArticleSourcePage` is not wrapped in Suspense |
+| 11 | Dependency rules | `lib` does not import React or Next.js / the display-only parts do not import functions of `lib` |

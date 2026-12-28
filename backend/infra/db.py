@@ -3,7 +3,7 @@ from datetime import datetime
 
 import psycopg
 
-from domain.models import Article, SummarizedItem
+from domain.models import Article, ArticleSource, SummarizedItem
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS fetch_site (
@@ -156,16 +156,33 @@ def deleteSummarizedBefore(cutoff: datetime) -> int:
 
 def getSummarizedItem(limit: int) -> list[SummarizedItem]:
     """
-    要約済みの記事の id, title, summarizedBody を新しい順に取る
+    要約済みの記事の id, title, summarizedBody, fetchedAt を新しい順に取る
     @param limit: 最大件数
-    @return: 3項目の一覧(未要約の行は含まない。空の項目の検査はしない)
+    @return: 4項目の一覧(未要約の行は含まない。空の項目の検査はしない)
     """
 
     with connectDatabase() as connection:
         rows = connection.execute(
-            "SELECT id, title, summarized_body FROM article "
+            "SELECT id, title, summarized_body, fetched_at FROM article "
             "WHERE summarized_body IS NOT NULL AND summarized_body <> '' "
             "ORDER BY fetched_at DESC LIMIT %s",
             (limit,),
         ).fetchall()
     return [SummarizedItem(*row) for row in rows]
+
+
+def getArticleSource(articleId: str) -> ArticleSource | None:
+    """
+    idの記事1件を、元ソース用の4項目(id, title, fetchedBody, fetchedAt)で取る(要約済みの記事だけ)
+    @param articleId: 記事のid
+    @return: 元ソース。行が無い、または未要約なら None(空の項目の検査はしない)
+    """
+
+    # 未要約の記事は、URL指定でも見せないので、SQLで除く
+    with connectDatabase() as connection:
+        row = connection.execute(
+            "SELECT id, title, fetched_body, fetched_at FROM article "
+            "WHERE id = %s AND summarized_body IS NOT NULL AND summarized_body <> ''",
+            (articleId,),
+        ).fetchone()
+    return None if row is None else ArticleSource(*row)

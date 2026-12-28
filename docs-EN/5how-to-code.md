@@ -2,6 +2,8 @@
 
 This project is built with TDD (Test-Driven Development), a method where we write tests first. This document explains the steps and the reasons.
 
+We apply the steps in this document to both the backend and the frontend. Reason: with one way of working, we do not get lost.
+
 ## What is TDD
 
 In TDD, we write the conditions that a program must meet as tests, before we write the program. Then we repeat three steps in order: Red, Green, and Refactor.
@@ -14,7 +16,7 @@ We write tests first to decide the specification in a form that can be run. In t
 
 We write a test for a feature that does not exist yet, and confirm that the test fails. We confirm the failure to avoid a wrong test that always passes.
 
-In this step, we write the tests for all functions. The function under test is an empty function that has only the arguments and the return value written in `4detail-design.md`. We do not write the body yet.
+In this step, we write the tests for all functions. The function under test is an empty function that has only the arguments and the return value written in `4detail-design.md` (the "Backend" part for the backend, and the "Frontend" part for the frontend). We do not write the body yet.
 
 ### Green (make the tests pass)
 
@@ -26,7 +28,42 @@ We tidy up the code so it is easier to read, without changing its behavior. Afte
 
 ## Moving between steps
 
-In this project, a person always checks the result before the next step. Concretely, we do not go to the next Green or Refactor step until a person says "go ahead" in the chat where the AI is working. If the AI moved on by itself, people would lose the chance to check the content.
+In this project, a person always checks the result before the next step. Concretely, we do not go to the next Green or Refactor step until a person says "go ahead" in the chat where the AI is working. If the AI moved on by itself, people would lose the chance to check the content. This rule applies to both new development and changes.
+
+## How to change
+
+A change to something built with TDD also starts from tests. Reason: the existing tests watch the behavior that must not break.
+
+### Steps
+
+1. Run all tests, and start from a state where all of them pass.
+2. Red: write one test for the behavior you want to change, and confirm that it fails for the reason you expected.
+3. Green: fix the code so that this test and all existing tests pass.
+4. Refactor: tidy up while the tests keep passing.
+5. Repeat steps 2 to 4 until there is no behavior left to change.
+
+### The first step for each kind of change
+
+| Kind of change | What to do first |
+|---|---|
+| Add a feature | Add a new test |
+| Change the specification | Rewrite the expected value of the related test to the new specification, and make it fail |
+| Fix a bug | Write a failing test that reproduces the bug (so that we notice if it comes back) |
+| Remove a feature | Delete the tests and the code that are no longer needed |
+| Refactoring | Do not change the tests. Change only the code |
+
+### When an unexpected test fails
+
+- The code is broken: fix the code.
+- The test is old, or depends too much on the implementation: fix the test.
+- The behavior is no longer needed: delete the test.
+
+Do not rewrite an expected value only to make the test pass. First check whether the specification really changed.
+
+### Points to watch
+
+- Do not change a feature and refactor at the same time. Reason: we cannot tell the cause of a failure.
+- When you change a part that has no tests, first write tests that record the current behavior.
 
 ## Related test rules
 

@@ -1,25 +1,21 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { SITE_TITLE } from "@/components/siteTitle";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "海外ニュース要約",
+  title: SITE_TITLE,
   description: "海外の経済・政治ニュースを日本語の要約で読む",
 };
 
+/**
+ * 全画面共通のHTMLの骨組み
+ * @param props.children: 各画面の中身
+ * @return html と body の要素
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // 画面の言語は日本語(英語の本文だけ、部品の側で lang="en" にする)
   return (
-    <html lang="ja" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="ja">
       <body>{children}</body>
     </html>
   );

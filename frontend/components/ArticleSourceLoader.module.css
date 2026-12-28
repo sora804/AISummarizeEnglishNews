@@ -1,0 +1,17 @@
+/* 「元ソース」のラベル。このページが本文であることを示す */
+.label {
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.body {
+  margin-top: 8px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  margin-top: 12px;
+}

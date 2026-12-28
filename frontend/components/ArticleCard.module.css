@@ -1,15 +1,22 @@
 .card {
   padding: 16px 20px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
-.title {
-  font-size: 1.1rem;
-  margin-bottom: 8px;
+/* 派手な動きは避け、枠線の色だけ変える */
+.card:hover {
+  border-color: var(--accent);
 }
 
 .body {
+  margin-top: 8px;
   line-height: 1.7;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  margin-top: 12px;
 }

@@ -8,6 +8,8 @@ This document explains the languages, libraries, and external services we use, a
 
 We use **React** and **Next.js**. We chose React because many people use it and much information is available when we have trouble. We chose Next.js because we want it to handle routing (switching between screens).
 
+The language is **TypeScript**. For tests, we use **Vitest** and **Testing Library**. The linter (a tool that checks the code) is **ESLint**. For styles, we use **CSS Modules** (a `*.module.css` file for each component) and `app/globals.css`, which is shared by the whole app. The frontend is already built (the screen design is in `6screen-design.md`).
+
 ### backend (the server side)
 
 We use **Python** and **FastAPI**. Python has many libraries, development is fast, and there are many jobs that use it.

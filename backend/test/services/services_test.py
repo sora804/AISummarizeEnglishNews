@@ -3,11 +3,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.fetch import FETCH_SITE_URLS
-from domain.models import ARTICLE_LIST_LIMIT, Article
+from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleSource
 from services.services import (
     deleteExpiredArticles,
     fetchHandler,
     getHandler,
+    getSourceHandler,
     registerFetchSites,
     summarizeHandler,
 )
@@ -18,7 +19,7 @@ URL_FAILING = "https://failing.example"
 NOW = datetime(2026, 12, 27, 8, 0, tzinfo=timezone.utc)
 
 
-def getHandler_success_test(dependencies, repository):
+def getHandler_success_test(dependencies, repository, fakeFetchedAt):
     # 上限を超える数の記事があっても、返すのは20件まで
     for n in range(ARTICLE_LIST_LIMIT + 5):
         repository.articles[str(n)] = Article(str(n), f"題名{n}", "body", f"要約{n}")
@@ -29,10 +30,16 @@ def getHandler_success_test(dependencies, repository):
     # 未要約の記事は、一覧に含めない
     repository.articles["unsummarized"] = Article("unsummarized", "t", "b", None)
     assert "unsummarized" not in [item.id for item in getHandler(dependencies)]
-    assert (items[0].id, items[0].title, items[0].summarizedBody) == (
+    assert (
+        items[0].id,
+        items[0].title,
+        items[0].summarizedBody,
+        items[0].fetchedAt,
+    ) == (
         "0",
         "題名0",
         "要約0",
+        fakeFetchedAt,
     )
 
 
@@ -46,6 +53,36 @@ def getHandler_error_test(dependencies, repository):
     repository.shouldFail = True
     with pytest.raises(RuntimeError):
         getHandler(dependencies)
+
+
+def getSourceHandler_success_test(dependencies, repository, fakeFetchedAt):
+    repository.articles["1"] = Article("1", "題名", "english body", "要約")
+
+    # 元ソース用の4項目を返す(要約ではなく、取得した本文)
+    assert getSourceHandler("1", dependencies) == ArticleSource(
+        "1", "題名", "english body", fakeFetchedAt
+    )
+
+
+def getSourceHandler_error_test(dependencies, repository):
+    # 記事が無ければ LookupError
+    with pytest.raises(LookupError):
+        getSourceHandler("no-such-id", dependencies)
+
+    # 未要約の記事も LookupError(一覧に出ない記事は見せない)
+    repository.articles["unsummarized"] = Article("unsummarized", "t", "b", None)
+    with pytest.raises(LookupError):
+        getSourceHandler("unsummarized", dependencies)
+
+    # 要約済みなのに題名が空(DBの異常)なら ValueError
+    repository.articles["broken"] = Article("broken", "", "body", "要約")
+    with pytest.raises(ValueError):
+        getSourceHandler("broken", dependencies)
+
+    # DBのエラーはそのまま伝える
+    repository.shouldFail = True
+    with pytest.raises(RuntimeError):
+        getSourceHandler("1", dependencies)
 
 
 def fetchHandler_success_test(dependencies, repository, scraper):

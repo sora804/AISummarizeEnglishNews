@@ -32,15 +32,15 @@ Fetched articles are saved in a database. We do not save the same article twice.
 
 ### Summarize with AI
 
-An AI summarizes each saved article in Japanese. The AI only summarizes. Whether it should also show opposing views is a question for the future.
+An AI summarizes each saved article in Japanese. The AI only summarizes.
 
 To use the AI, we compared MCP (a way to let an AI use tools) with an API (a way for a program to call the AI directly). We chose the API. We start with Google Gemini. Later we want to switch to another AI, such as Anthropic Claude Haiku, so we keep the code that calls the AI separate from other code.
 
 Summaries are also saved in the database, in the same way as articles.
 
-### Login
+### Login (not built this time)
 
-We have an idea that a logged-in user can choose which sites are shown first. This saves the user from choosing every time. But we do not build it in this project (see `2system-design.md` for the reason).
+Future idea: a logged-in user can choose which sites are shown first. This saves the user from choosing every time. Reason for not building it: in `2system-design.md`, we decided "we do not do login".
 
 ### Screen
 
@@ -50,7 +50,8 @@ The screen is simple. The goal of this app is to reduce the effort of reading lo
 
 | Screen | What the user can do | Login |
 |---|---|---|
-| Article list | Read the Japanese summaries, newest first | Not needed |
+| Article list | Read the Japanese summaries, newest first. Also see the time each article was fetched | Not needed |
+| Original source | Move from the list and read the fetched English body. Reason: so that the user can compare the summary with the original text | Not needed |
 
 #### Ideas for the future
 
@@ -66,6 +67,10 @@ We do not build login now (see `2system-design.md` for the reason). So we do not
 - One purpose per screen. Reason: to keep it simple.
 - The list shows the summary first. Reason: to remove the effort of reading long articles.
 - Anyone can view the list. Reason: the answer to "who can view" is "anyone".
+- Anyone can also view the original source. Reason: the same as the list, the answer is "anyone".
+- The original source is a separate screen that the user moves to from the list. Reason: the list shows the summary first, so we do not mix the long English body into the same screen.
+- The original source screen shows the full fetched English body (checked; no problem).
+- The detailed screen design is in `6screen-design.md`.
 
 ## Non-functional requirements
 
@@ -77,7 +82,12 @@ The real run time is not written in the program. It is set by `SCHEDULE_CRON` in
 
 ### Who can view
 
-Anyone can view. Even if we build a login feature, people can read articles without logging in.
+Anyone can view. We do not build a login feature.
+
+### Screen
+
+- Accessibility: we follow WCAG AA (Web Content Accessibility Guidelines, level AA. For normal text, the contrast with the background is 4.5:1 or more). Reason: this is a screen for reading, so we do not use colors or operations that people cannot read. See chapter 5 of `6screen-design.md`.
+- Supported screens: PC and smartphone (width 375px or more). No horizontal scrolling. Reason: people also read on smartphones. See chapters 4 and 10 of `6screen-design.md`.
 
 ### View limit
 
@@ -85,4 +95,4 @@ We plan to set a limit on views per day. When the limit is reached, the app stop
 
 ## Current status
 
-Fetching, saving, summarizing, and showing the list are done. Login and the view limit are not built. We have not decided yet whether to add Arabic and Chinese sites.
+Fetching, saving, summarizing, and showing the list are done. The view limit is not built. We do not build login. We have not decided yet whether to add Arabic and Chinese sites.

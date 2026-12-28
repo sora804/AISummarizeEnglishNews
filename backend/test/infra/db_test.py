@@ -199,7 +199,10 @@ def getSummarizedItem_success_test(articleId):
 
     items = db.getSummarizedItem(20)
 
-    assert SummarizedItem(articleId, "題名", "要約") in items
+    item = next(item for item in items if item.id == articleId)
+    assert (item.title, item.summarizedBody) == ("題名", "要約")
+    # 取得日時は、タイムゾーン付きで返す
+    assert item.fetchedAt is not None and item.fetchedAt.tzinfo is not None
     assert len(db.getSummarizedItem(1)) == 1  # 件数の上限を守る
 
 
@@ -218,3 +221,32 @@ def getSummarizedItem_excludesUnsummarized_test(articleId):
 
 def getSummarizedItem_error_test():
     assert db.getSummarizedItem(0) == []  # 0件を頼めば空
+
+
+def getArticleSource_success_test(articleId):
+    db.saveArticle(Article(articleId, "title", "english body"))
+    db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
+
+    source = db.getArticleSource(articleId)
+
+    # 元ソース用の4項目(本文は取得した英語のまま)
+    assert (source.id, source.title, source.fetchedBody) == (
+        articleId,
+        "題名",
+        "english body",
+    )
+    assert source.fetchedAt.tzinfo is not None
+
+
+def getArticleSource_error_test(articleId, monkeypatch):
+    # 行が無ければ None
+    assert db.getArticleSource("no-such-id") is None
+
+    # 未要約の記事は、URL指定でも見せないので None
+    db.saveArticle(Article(articleId, "title", "body"))
+    assert db.getArticleSource(articleId) is None
+
+    # DBに接続できなければ例外(接続先を、接続できないDBに替える)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://invalid:1/none")
+    with pytest.raises(Exception):
+        db.getArticleSource("any-id")

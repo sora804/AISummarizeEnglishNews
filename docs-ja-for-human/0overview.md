@@ -14,6 +14,7 @@
 - 海外ニュースサイト(米英: BBC、CNN、Reuters、Financial Times、Bloomberg、Al Jazeera English)の無料公開範囲の取得。今回の版で実際に取るのは The Guardian UK business のみ(BBC は `robots.txt` が Scrapy を禁じているため外した)
 - 取得した記事と、AI(最初は Gemini)による日本語の要約の、DBへの保存
 - 要約の一覧画面(シンプルに)
+- 元ソース画面(取得した英語の本文を見せる画面。一覧から移る)
 
 対象外または後回し:
 - ログイン、認証認可: やらない(`2system-design.md`)
@@ -37,10 +38,11 @@
 | ファイル | 役割 |
 | --- | --- |
 | `1requirements.md` | 現状の課題、要求、機能要件、非機能要件 |
-| `2system-design.md` | ドメイン、テーブル、取得から要約までの流れ、Docker、CI、API |
+| `2system-design.md` | ドメイン、テーブル、取得から要約までの流れ、Docker、CI、API(記事一覧 API と記事1件 API) |
 | `3techstack.md` | 使う言語・ライブラリと、選んだ理由 |
 | `4detail-design.md` | backend と frontend の、図、ディレクトリ構成、依存ルール、関数一覧と型、TDDの順番 |
 | `5how-to-code.md` | TDD(Red・Green・Refactor)の進め方 |
+| `6screen-design.md` | frontend の画面設計。記事一覧と元ソースの2画面の構成、レイアウト、配色、状態ごとの表示、遷移 |
 | `CIandCD.md` | CI(自動テスト)と CD(自動デプロイ)の設計 |
 | `仕様漏れ.md` | 仕様の漏れ・食い違いの一覧と、優先順位 |
 

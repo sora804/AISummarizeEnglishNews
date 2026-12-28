@@ -8,6 +8,8 @@
 
 **React** と **Next.js** を使います。React は、利用者が多く、困ったときの情報が多いので選びました。Next.js は、画面の切り替え(ルーティング)を任せたいので選びました。
 
+言語は TypeScript です。テストは Vitest と Testing Library、リンター(書き方の誤りを探すツール)は ESLint を使います。スタイルは、コンポーネントごとの CSS Modules(`*.module.css`)と、全体共通の `app/globals.css` です。実装は済んでいます(画面の設計は `6screen-design.md`)。
+
 ### backend(サーバー側)
 
 **Python** と **FastAPI** を使います。Python は、ライブラリが豊富で開発が速く、求人も多い言語だからです。

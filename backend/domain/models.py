@@ -25,15 +25,33 @@ class Article:
 @dataclass(frozen=True)
 class SummarizedItem:
     """
-    APIに渡す3項目のセット
+    GET /articles で返す4項目のセット
     @param id: 記事の識別子
     @param title: 題名(要約時は日本語に翻訳した題名)
     @param summarizedBody: 日本語の要約(一覧に出すのは要約済みの記事だけなので、必ず文字列)
+    @param fetchedAt: 取得日時(タイムゾーン付き)。要約を保存するときは使わないので None でよい
     """
 
     id: str
     title: str
     summarizedBody: str
+    fetchedAt: datetime | None = None
+
+
+@dataclass(frozen=True)
+class ArticleSource:
+    """
+    GET /articles/{id} で返す4項目のセット(元ソースのページ用)
+    @param id: 記事の識別子
+    @param title: 題名(日本語に翻訳した題名)
+    @param fetchedBody: 取得した英語の本文
+    @param fetchedAt: 取得日時(タイムゾーン付き)
+    """
+
+    id: str
+    title: str
+    fetchedBody: str
+    fetchedAt: datetime
 
 
 class ArticleRepository(Protocol):
@@ -56,6 +74,8 @@ class ArticleRepository(Protocol):
     def deleteSummarizedBefore(self, cutoff: datetime) -> int: ...
 
     def getSummarizedItem(self, limit: int) -> list[SummarizedItem]: ...
+
+    def getArticleSource(self, articleId: str) -> ArticleSource | None: ...
 
 
 class Summarizer(Protocol):

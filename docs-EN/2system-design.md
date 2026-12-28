@@ -3,11 +3,10 @@
 What this file covers: the domain, the database tables, how articles reach readers, how articles are collected and summarized, Docker, pointers to CI and CD, the API, and the things that are forbidden. Requirements are in `1requirements.md`. The technologies are in `3techstack.md`.
 
 # What is the domain
-The system handles four areas.
+The system handles three areas.
 - Collect articles
 - Summarize articles
 - Deliver to readers
-- Manage users
 
 # Overall structure and data flow
 ## Tables
@@ -55,12 +54,24 @@ Reason: if we INSERT URLs by hand, every environment needs manual work, and prod
 
 We do not keep a published time. Reason: the list only needs the newest-first order by fetched time. id, title, and fetchedBody also cannot be an empty string.
 
+The column names in the DB are `id`, `title`, `fetched_body`, `summarized_body`, `fetched_at` (fetched at), and `summarized_at` (summarized at). In the code and the API, we write them in camel case, like `fetchedBody`, `summarizedBody`, and `fetchedAt` (the only difference is how the words are separated, as in `fetched_at` ↔ `fetchedAt`).
+
+`id` is the SHA-256 hash of the article URL (`response.url`), written as a hexadecimal string (64 characters) (`infra/scraper.py`). It has only characters that can go into a URL (0 to 9, a to f), so it can be used as it is in the path of `GET /articles/{id}`.
+
+`title` is in English when it is fetched. When the summary succeeds, it is replaced, together with the summary, by the title translated into Japanese (`saveSummarizedItem`). The original English title is not kept. An article whose summary failed keeps the English title.
+
 ## Get
 The flow for delivering articles to readers.
-1. When a GET arrives at the API, fetch id, title, and summarizedBody from the Article table. Only summarized articles are used (summarizedBody is neither NULL nor an empty string). Reason: an article without a summary has nothing to show to readers. Because the DB search filters them, articles without a summary do not take places in the 20. Take the newest 20.
-2. Check that the three fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
-3. The set of three fields is passed to the API.
-4. On success, the API passes the three items to the frontend.
+1. When a GET arrives at the API, fetch id, title, summarizedBody, and fetchedAt from the Article table (fetchedAt was added to show the fetch time on the screen). Only summarized articles are used (summarizedBody is neither NULL nor an empty string). Reason: an article without a summary has nothing to show to readers. Because the DB search filters them, articles without a summary do not take places in the 20. Take the newest 20.
+2. Check that the four fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
+3. The set of four fields is passed to the API.
+4. On success, the API passes the four items to the frontend.
+
+### Single article Get (for the original-source page)
+1. When `GET /articles/{id}` arrives, fetch id, title, fetchedBody, and fetchedAt from the Article table. Only summarized articles are used. Reason: so that an article not in the list cannot be seen by giving its URL. We use the same condition as the list.
+2. If there is no article, or it is not summarized, tell the API side 404. Reason: a deleted article is not a problem; it happens normally. An article is deleted 48 hours after its summary.
+3. Check that the four fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
+4. On success, the API passes the four items to the frontend.
 
 ### Creating the tables when the API starts
 When the API (uvicorn) starts, it creates the tables if they do not exist (`CreateTable`). `run_scheduler.py` also creates them when it runs, as before. Calling it many times does no harm.
@@ -70,8 +81,9 @@ Reason: if the API starts first while the DB is still new, the tables do not exi
 If the API cannot connect to the DB at start-up, or cannot create the tables, it stops with the exception as it is. Reason: not to start accepting requests in a broken state, and to leave the cause in the log.
 
 ### Role of the frontend
-- It only shows the summaries to readers. Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
-- It receives only three items from the API: id, title, and summarizedBody.
+- It only shows articles to readers. It shows two things: the list of summaries, and the original source (the fetched English body). Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
+- From the article list API, it receives only four items: id, title, summarizedBody, and fetchedAt.
+- From the single article API, it receives only four items: id, title, fetchedBody, and fetchedAt.
 - If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
 
 ## Async processing
@@ -86,7 +98,6 @@ The flow that fetches and summarizes automatically at a fixed time (8:00).
 2. **Fetch (Scrapy is used here)**
    - Take the rows of the fetchSite table one by one, and fetch each site with Scrapy.
    - On error, write it to the log and finish. Return to the handler (the function that manages the order of processing) and take the next URL.
-   - Whether to have "a mechanism to avoid fetching what already exists", and whether to use the update time, are undecided.
    - If an id that is already in the Article table overlaps, write it to the log and finish. Return to the handler and take the next URL.
    - Why we use id: title and fetchedBody may change, so they cannot identify an article.
 3. **Save (our own code starts here)**
@@ -94,12 +105,10 @@ The flow that fetches and summarizes automatically at a fixed time (8:00).
    - Before saving, check the DB for duplicates by id again. If duplicated, finish and return to the handler.
 4. **Summarize**
    - The summarize function starts.
-   - Take title and body from the Article table. How many items we can handle, and whether to split when there are many, are undecided.
+   - Take title and body from the Article table.
    - If an item already has a summary, skip it as an error and process the next item. (For what happens when summarizing fails, see "When summarizing fails" below.)
-   - Normalization and similar points will be decided after reading the DB design (a future task).
 5. **Gemini API part**
    - Put the data into the Gemini API. This processing must not be written inside other functions. Reason: for changeability.
-   - What to do when a summary is duplicated (allow it and normalize?) is undecided.
    - Save the result to the Article table in the DB.
 
 ### Deleting old articles
@@ -135,8 +144,8 @@ Flow when it fails:
 
 How readers see it:
 - Articles with an empty summary are not included in `GET /articles`. The list has only summarized articles. When the summary succeeds, the article appears in the list from the next request.
-- Reason (not included): if even one article without a summary is mixed in, the check "the three fields are not empty" turns the whole list into an error (500). This happened in production on 2026-12-27.
-- We return an error (500) only when one of the three fields is empty (a DB problem). Articles without a summary are removed at the DB search.
+- Reason (not included): if even one article without a summary is mixed in, the check "the four fields are not empty" turns the whole list into an error (500). This happened in production on 2026-12-27.
+- We return an error (500) only when one of the four fields is empty (a DB problem). Articles without a summary are removed at the DB search.
 
 Undecided (reason: we need to see how it runs before we decide):
 - There is no retry limit. An article whose summary fails every time (for example, blocked by the safety check) calls Gemini every morning. We will decide whether to add a column that counts failures and set a limit.
@@ -145,11 +154,10 @@ Undecided (reason: we need to see how it runs before we decide):
 
 ### Concerns
 - Not this time: when a summary is poor and we want to redo it
-- Expected to be OK (to be confirmed): when scraping fails
 - OK: when we want to change the AI
 
 ## Login, authentication and authorization flow
-Not doing it. Reason: we will change it later, to expose the weak points of our own design.
+Not doing it. We do not build a login feature, and anyone can view (`1requirements.md`). Reason: we will change it later, to expose the weak points of our own design.
 
 ## Docker and containers
 - What we prepare: Dockerfile, docker-compose.yml, .dockerignore
@@ -169,13 +177,46 @@ CI (automatic tests) and CD (automatic deploy) have moved to `CIandCD.md`. Reaso
 | Item | Content |
 |---|---|
 | Request | `GET /articles` (no arguments) |
-| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string }, ...]` Newest first, up to 20 items. Only summarized articles. An empty array when there are 0 items |
-| Failure (500) | When one of the three fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
+| Success (200) | `[{ "id": string, "title": string, "summarizedBody": string, "fetchedAt": string }, ...]` Newest first, up to 20 items. Only summarized articles. An empty array when there are 0 items |
+| Shape of fetchedAt | An ISO 8601 string with a time zone (example: `2026-12-28T08:00:12+00:00`). The DB value `fetched_at` is returned as it is. Reason: with the time zone attached, the display does not shift by the gap between Japan time and UTC. The frontend, which builds the screen, converts it to Japan time |
+| Failure (500) | When one of the four fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details. Reason: not to show internal matters to readers. The details go to the backend log |
 | Address | The environment variable `API_BASE_URL`. If it is not set, `http://localhost:8000` for local development. In Docker, `http://backend:8000` |
 
 How the frontend receives it:
 - Anything other than 200 is treated as an error, and the screen shows a fixed error message.
-- If even one article does not have all three fields, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
+- If even one article does not have all four fields, or its fetchedAt cannot be read as a date and time, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
+
+### Single article API (for the original-source page. The agreement between backend and frontend. When you change one side, change this too)
+| Item | Content |
+|---|---|
+| Request | `GET /articles/{id}` (`{id}` is the `id` of the article list API) |
+| Success (200) | `{ "id": string, "title": string, "fetchedBody": string, "fetchedAt": string }` Only summarized articles |
+| Difference from the list API | It does not return `summarizedBody`. It returns `fetchedBody` (the English body we fetched) instead. Reason: the original-source page shows the body, not the summary. `fetchedBody` is long, so we do not add it to the list API. Reason: returning it for up to 20 articles every time would be heavy |
+| Shape of fetchedAt | Same as the list API |
+| Not found (404) | `{ "detail": "not found" }`. When no article has that `id`, or the article is not summarized. Reason: so that an article not in the list cannot be seen by typing its URL. An article is deleted 48 hours after its summary, so a bookmarked URL will become 404 some day |
+| Failure (500) | When one of the four fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details (same reason as the list API) |
+| Address | Same as the list API |
+
+How the frontend receives it:
+- For 404, it shows "Article not found", and the HTTP status of the screen is also 404. Reason: a deleted article is a normal event, not a problem, so we separate it from the error message. The status is also 404, to tell bookmarks and search engines that the article was deleted.
+- Anything other than 404 and 200 is treated as an error, and the screen shows a fixed error message.
+- If one of the four fields is missing, or fetchedAt cannot be read as a date and time, it is treated as an error.
+
+### Comparison of the fields returned by the two APIs
+| Item | Article list API `GET /articles` | Single article API `GET /articles/{id}` |
+|---|---|---|
+| `id` | Yes | Yes |
+| `title` (the translated Japanese title) | Yes | Yes |
+| `fetchedAt` | Yes | Yes |
+| `summarizedBody` (the Japanese summary) | Yes | No |
+| `fetchedBody` (the fetched English body) | No | Yes |
+| Shape | An array. Newest first, up to 20 items | One object |
+| No article, or not summarized | An empty array (not a failure) | 404 |
+| One of the four fields is empty | 500 | 500 |
+
+- Reason for not putting `fetchedBody` in the list: returning long bodies for up to 20 articles every time would be heavy.
+- Reason for not putting `summarizedBody` in the single article API: the original-source page shows the body, not the summary.
+- The API does not return the date and time for display (`fetchedAtText`). The `lib` of the frontend makes it from `fetchedAt`. Reason: converting to Japan time is a need of the screen. See the frontend part of `4detail-design.md`.
 
 # Things forbidden to upload to GitHub
 - .env

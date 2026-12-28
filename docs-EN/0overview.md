@@ -14,6 +14,7 @@ In scope (`1requirements.md`):
 - Fetching the free part of overseas news sites (US and UK: BBC, CNN, Reuters, Financial Times, Bloomberg, Al Jazeera English). In this version, we actually fetch only The Guardian UK business (BBC was dropped because its `robots.txt` forbids Scrapy)
 - Saving the fetched articles and the Japanese summaries made by AI (Gemini at first) in the DB
 - A list screen of summaries (kept simple)
+- An original-source screen (a screen that shows the fetched English body. The user moves to it from the list)
 
 Out of scope or later:
 - Login, authentication and authorization: not doing it (`2system-design.md`)
@@ -37,10 +38,11 @@ From `3techstack.md`.
 | File | Role |
 | --- | --- |
 | `1requirements.md` | Current problems, requirements, functional and non-functional requirements |
-| `2system-design.md` | Domain, tables, the flow from fetching to summarizing, Docker, CI, API |
+| `2system-design.md` | Domain, tables, the flow from fetching to summarizing, Docker, CI, API (the article list API and the single article API) |
 | `3techstack.md` | Languages and libraries we use, and why we chose them |
 | `4detail-design.md` | For the backend and the frontend: diagrams, directory structure, dependency rules, the list of functions and types, the TDD order |
 | `5how-to-code.md` | How we do TDD (Red, Green, Refactor) |
+| `6screen-design.md` | The screen design of the frontend: the structure, layout, colors, display for each state, and transitions of the two screens (article list and original source) |
 | `CIandCD.md` | The design of CI (automatic tests) and CD (automatic deploy) |
 | `仕様漏れ.md` | The list of gaps and mismatches in the specification, and their priority |
 

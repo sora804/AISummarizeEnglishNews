@@ -1,0 +1,30 @@
+/* 題名と取得日時を横に並べる。題名だけ折り返し、日時は右上に残す */
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.time {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* 幅が狭いときは、題名が1文字ずつ折り返されないよう、日時を題名の下に回す */
+@media (max-width: 479px) {
+  .header {
+    flex-direction: column;
+    gap: 0;
+  }
+}

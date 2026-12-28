@@ -4,8 +4,10 @@ react
 情報量
 nextjs
 ルーティングやらせたい
-
-frontendはこれから
+言語は TypeScript
+テストは Vitest と Testing Library、リンターは ESLint
+スタイルは CSS Modules（コンポーネントごとの `*.module.css`）と、全体共通の `app/globals.css`
+実装済み（画面の設計は `6screen-design.md`）
 ## backend
 python
 ライブラリが豊富で開発スピードが速い

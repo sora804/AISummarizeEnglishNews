@@ -28,9 +28,11 @@ Please see the docs for the requirements and the design.
 | `1requirements.md` | Current problems, functional and non-functional requirements (timing of fetching and summarizing, etc.) |
 | `2system-design.md` | Domain, tables, flow from fetching to summarizing, API, Docker |
 | `3techstack.md` | Languages and libraries we use, and why |
-| `4backend-detail-design.md` | Detailed design (function input and output, dependency rules, diagrams) |
-| `5how-to-code.md` | How to write code |
-| `6missing-functions.md` | Functions and classes that the design was missing, and notes |
+| `4detail-design.md` | Detailed design for the backend and the frontend (function input and output, dependency rules, diagrams) |
+| `5how-to-code.md` | How to write code (TDD, for both the backend and the frontend) |
+| `6screen-design.md` | Frontend screen design (list page, source page, layout, colors, states, transitions) |
+| `CIandCD.md` | CI (automatic tests) and CD (automatic deploy) |
+| `仕様漏れ.md` | Gaps and mismatches in the specification, and their priority |
 
 # How it was developed
 
@@ -40,7 +42,7 @@ See the docs for details.
 
 ## Where the design is
 
-All of it is in `docs-EN/4backend-detail-design.md`.
+All of it is in the backend part of `docs-EN/4detail-design.md`. The frontend design is in the frontend part of the same file and in `docs-EN/6screen-design.md`.
 
 | Chapter | What we designed |
 | --- | --- |
@@ -52,7 +54,7 @@ All of it is in `docs-EN/4backend-detail-design.md`.
 | 6. Function input and output | The types of arguments and return values. These become the tests |
 | 8. Order of work with TDD | Test first, then the smallest code, then tidy up |
 
-- Functions the design was missing: `docs-EN/6missing-functions.md`
+- Gaps and mismatches in the specification: `docs-EN/仕様漏れ.md`
 - How we do TDD: `docs-EN/5how-to-code.md`
 - Coding rules: `CLAUDE.md`
 
