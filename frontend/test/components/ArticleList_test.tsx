@@ -23,6 +23,12 @@ describe("ArticleListView_test", () => {
     render(<ArticleListView articles={[]} />);
     expect(screen.getByText(EMPTY_MESSAGE)).toBeTruthy();
   });
+
+  it("0件の案内文は、状態の見た目で出し、alert にしない(失敗側)", () => {
+    render(<ArticleListView articles={[]} />);
+    expect(screen.getByText(EMPTY_MESSAGE).className).toContain("status");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("ArticleList_test", () => {
@@ -38,5 +44,6 @@ describe("ArticleList_test", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
     render(await ArticleList());
     expect(screen.getByRole("alert").textContent).toBe(ERROR_MESSAGE);
+    expect(screen.getByRole("alert").className).toContain("status");
   });
 });

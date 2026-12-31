@@ -1,0 +1,5 @@
+/* 0件・エラーの文。見出しの下線と同じ太さ・色の線を左に引き、普通の文と見分ける。6screen-design.md の5章 */
+.status {
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+}

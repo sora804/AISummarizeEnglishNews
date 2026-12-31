@@ -5,8 +5,8 @@ import { ERROR_MESSAGE } from "./ArticleList";
 import { ArticleHeader } from "./ArticleHeader";
 import { BackToTopLink } from "./BackToTopLink";
 import { SITE_TITLE } from "./siteTitle";
+import { StatusMessage } from "./StatusMessage";
 import styles from "./ArticleSourceLoader.module.css";
-
 
 // 記事が見つからないときのタブの題名
 export const NOT_FOUND_TITLE = `記事が見つかりません - ${SITE_TITLE}`;
@@ -46,7 +46,7 @@ export async function ArticleSourceLoader({ id }: { id: string }) {
     console.error("元ソースの取得に失敗しました", error);
     return (
       <section>
-        <p role="alert">{ERROR_MESSAGE}</p>
+        <StatusMessage role="alert">{ERROR_MESSAGE}</StatusMessage>
         <div className={styles.actions}>
           <BackToTopLink />
         </div>

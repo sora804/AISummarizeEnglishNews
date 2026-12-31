@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { fetchArticles, getApiBaseUrl } from "@/lib/articles";
 import type { Article } from "@/lib/articles";
 import { ArticleCard } from "./ArticleCard";
+import { StatusMessage } from "./StatusMessage";
 import styles from "./ArticleList.module.css";
 
 export const EMPTY_MESSAGE = "まだ記事がありません。毎朝8時に更新されます。";
@@ -13,7 +14,10 @@ export const ERROR_MESSAGE = "記事を取得できませんでした。時間�
  * @return 一覧の要素。0件なら案内文
  */
 export function ArticleListView({ articles }: { articles: Article[] }) {
-  if (articles.length === 0) return <p>{EMPTY_MESSAGE}</p>;
+  // 0件: 異常ではないので、alert にせず案内文を出す
+  if (articles.length === 0) return <StatusMessage>{EMPTY_MESSAGE}</StatusMessage>;
+
+  // 一覧: 記事をカードにして縦に並べる
   return (
     <div className={styles.list}>
       {articles.map((article) => (
@@ -37,7 +41,7 @@ export async function ArticleList() {
     articles = await fetchArticles(getApiBaseUrl());
   } catch (error) {
     console.error("記事一覧の取得に失敗しました", error);
-    return <p role="alert">{ERROR_MESSAGE}</p>;
+    return <StatusMessage role="alert">{ERROR_MESSAGE}</StatusMessage>;
   }
 
   // 表示: 取得できた記事を一覧にする

@@ -50,6 +50,7 @@ describe("ArticleSourceLoader_test", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
     render(await ArticleSourceLoader({ id: "a1" }));
     expect(screen.getByRole("alert").textContent).toBe(ERROR_MESSAGE);
+    expect(screen.getByRole("alert").className).toContain("status");
     expect(screen.getByRole("link", { name: "トップページに戻る" }).getAttribute("href")).toBe("/");
     expect(notFoundMock).not.toHaveBeenCalled();
   });
