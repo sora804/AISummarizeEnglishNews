@@ -5,18 +5,13 @@
   border-radius: 8px;
 }
 
-/* 派手な動きは避け、枠線の色だけ変える */
-.card:hover {
-  border-color: var(--accent);
-}
-
 .body {
-  margin-top: 8px;
+  margin-top: 12px;
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .actions {
-  margin-top: 12px;
+  margin-top: 16px;
 }
