@@ -62,6 +62,21 @@ In programming topics, give the file name and line number when you know them.
 ## docs
 Always read the docs when implementing something for the first time.
 When I ask for a fix in chat, read the docs if you think it is necessary.
+Docs come first. When a change affects behavior or design (including the look of the screens), write it in docs-JA first, and implement only after I confirm it.
+Reason: the docs are the source of truth, and the user wants to check the spec before the code changes. Do not change code in the same turn as the spec change unless I say so.
+
+## Commit messages
+Put only one purpose in one commit.
+If you want to list several changes with "、" in the first line, split the commit.
+
+Write in this form.
+```
+<What you did, in one line of 30 full-width characters or less>
+
+- Change 1
+- Change 2
+```
+Reason: GitHub shows only the first line in the commit list and cuts it off when it is long. Mixing purposes makes the first line long, and makes it hard to revert later.
 
 ## Prohibited
 Do not commit or push unless instructed.
