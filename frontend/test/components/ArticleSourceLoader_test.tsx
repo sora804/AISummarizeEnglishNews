@@ -25,7 +25,7 @@ describe("ArticleSourceView_test", () => {
     render(<ArticleSourceView source={SOURCE} />);
 
     expect(screen.getByRole("heading", { name: "題名1" })).toBeTruthy();
-    expect(screen.getByText(`取得 ${FETCHED_AT_TEXT}`)).toBeTruthy();
+    expect(screen.getByText(FETCHED_AT_TEXT)).toBeTruthy();
     expect(screen.getByText("English body").getAttribute("lang")).toBe("en");
     expect(screen.getByText("元ソース")).toBeTruthy();
     expect(screen.getByRole("link", { name: "トップページに戻る" }).getAttribute("href")).toBe("/");

@@ -6,13 +6,13 @@ import { FETCHED_AT, FETCHED_AT_TEXT } from "./fixtures";
 afterEach(() => cleanup());
 
 describe("ArticleHeader_test", () => {
-  it("題名と、「取得」付きの整形済みの日時を time タグで出す(成功)", () => {
+  it("題名と、整形済みの日時を time タグで出す(成功)", () => {
     const { container } = render(<ArticleHeader title="題名" fetchedAt={FETCHED_AT} fetchedAtText={FETCHED_AT_TEXT} />);
 
     expect(screen.getByRole("heading", { name: "題名" })).toBeTruthy();
     const time = container.querySelector("time");
     expect(time?.getAttribute("datetime")).toBe(FETCHED_AT);
-    expect(time?.textContent).toBe(`取得 ${FETCHED_AT_TEXT}`);
+    expect(time?.textContent).toBe(FETCHED_AT_TEXT);
   });
 
   it("長い題名でも日時が出る(失敗側)", () => {
@@ -20,6 +20,6 @@ describe("ArticleHeader_test", () => {
     const { container } = render(<ArticleHeader title={longTitle} fetchedAt={FETCHED_AT} fetchedAtText={FETCHED_AT_TEXT} />);
 
     expect(screen.getByRole("heading", { name: longTitle })).toBeTruthy();
-    expect(container.querySelector("time")?.textContent).toBe(`取得 ${FETCHED_AT_TEXT}`);
+    expect(container.querySelector("time")?.textContent).toBe(FETCHED_AT_TEXT);
   });
 });

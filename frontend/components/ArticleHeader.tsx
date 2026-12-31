@@ -21,7 +21,7 @@ export function ArticleHeader({
     <div className={styles.header}>
       <h2 className={styles.title}>{title}</h2>
       <time className={styles.time} dateTime={fetchedAt}>
-        取得 {fetchedAtText}
+        {fetchedAtText}
       </time>
     </div>
   );

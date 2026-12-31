@@ -30,7 +30,7 @@ describe("ArticleList_test", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => API_ARTICLES }));
     render(await ArticleList());
     expect(screen.getAllByRole("article")).toHaveLength(ARTICLES.length);
-    expect(screen.getAllByText(`取得 ${FETCHED_AT_TEXT}`)).toHaveLength(ARTICLES.length);
+    expect(screen.getAllByText(FETCHED_AT_TEXT)).toHaveLength(ARTICLES.length);
   });
 
   it("取得に失敗したら固定のエラー文を出し、詳細は出さない(失敗)", async () => {
