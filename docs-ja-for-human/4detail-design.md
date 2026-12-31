@@ -388,10 +388,13 @@ components/
   ArticleCard.tsx     記事1件の表示(title、fetchedAt、summarizedBody、元ソースへのリンク)。API は呼ばない
   ArticleHeader.tsx   題名と取得日時の1行。ArticleCard と ArticleSourceView で共通に使う(理由: 見た目をそろえ、修正を1か所にするため)
   ArticleSourceLoader.tsx   lib から元ソースを取り、ArticleSourceView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
-  BackToTopLink.tsx   「トップページに戻る」のリンク。ArticleSourceView、取得失敗の表示、not-found.tsx で共通に使う(理由: 3か所で同じものを使い、修正を1か所にするため)
-  LinkButton.module.css  ボタンに見えるリンクの見た目。SourceLink と BackToTopLink で共通に使う
+  BackToTopLink.tsx   「トップページに戻る」のリンク。LinkButton に、リンク先 `/` と文字を渡す。ArticleSourceView、取得失敗の表示、not-found.tsx で共通に使う(理由: 3か所で同じものを使い、修正を1か所にするため)
+  LinkButton.tsx      ボタンに見えるリンク。リンク先(href)と中身(文字)を受け取って、リンクを出す。見た目(白抜き、大きさ)は LinkButton.module.css で決める。SourceLink と BackToTopLink が使う(理由：2つのボタンの見た目の決まりを、1か所にするため)。'use client' は付けない(理由：next/link の Link は、サーバー側の部品からも使えるため)。API は呼ばない
+  LinkButton.module.css  ボタンに見えるリンクの見た目。LinkButton だけが使う
+  SiteHeading.tsx     見出し「海外ニュース要約」。`/` へのリンクにする。見た目(下線・字体)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、not-found.tsx で共通に使う(理由：3か所で同じものを使い、修正を1か所にするため)。API は呼ばない
+  StatusMessage.tsx   0件・エラーの文。左に線を引いた見た目(StatusMessage.module.css)で出す。ArticleList と ArticleSourceLoader が使う(理由：0件とエラーの見た目を、1か所にするため)。API は呼ばない
   siteTitle.ts        サイトの名前(定数 SITE_TITLE)。見出しとタブの題名で共通に使う(理由: 修正を1か所にするため)
-  SourceLink.tsx      「元ソースを見る」のリンク。移動している間は「読み込み中…」にする。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
+  SourceLink.tsx      「元ソースを見る」のリンク。LinkButton に、リンク先と、移動している間は「読み込み中…」になる文字を渡す。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
 ------------
 lib/
   articles.ts         backendのAPI(GET)を呼び、4項目の空チェックと、fetchedAt が日時として読めるかの確認と、日時の整形(fetchedAtText)をする。API通信、受け取った値の検証、表示用の整形のみ担当
@@ -440,10 +443,10 @@ frontend/app/layout.tsx
   RootLayout            全画面共通のHTMLの骨組み(テスト対象外。理由: 見た目の枠だけで判断がないため)
 
 frontend/app/page.tsx
-  Home                  見出しを出し、ArticleList を並べる。取得中は「読み込み中」を出す
+  Home                  見出し(SiteHeading)を出し、ArticleList を並べる。取得中は「読み込み中」を出す
 
 frontend/app/articles/[id]/page.tsx
-  ArticleSourcePage     見出しを出し、ArticleSourceLoader を並べる。Suspense は使わない(理由: 読み込み中は一覧のボタンに出すため、ページに読み込み中の枠は要らない。6screen-design.md の3章)。`export const instant = false` を付ける(理由: Suspense なしで取得を待つページは、Cache Components のビルドの検査で止まるため。Next.js の docs `instant.md`)
+  ArticleSourcePage     見出し(SiteHeading)を出し、ArticleSourceLoader を並べる。Suspense は使わない(理由: 読み込み中は一覧のボタンに出すため、ページに読み込み中の枠は要らない。6screen-design.md の3章)。`export const instant = false` を付ける(理由: Suspense なしで取得を待つページは、Cache Components のビルドの検査で止まるため。Next.js の docs `instant.md`)
   generateMetadata      ブラウザのタブの題名を「記事名 - 海外ニュース要約」にする(Next.js が呼ぶ関数)。題名は getArticleSourceTitle から受け取る(理由: app は lib を呼ばないため。依存ルールの4)
 
 frontend/app/articles/[id]/not-found.tsx
@@ -456,14 +459,23 @@ frontend/components/ArticleList.tsx
 frontend/components/ArticleCard.tsx
   ArticleCard           記事1件の表示(ArticleHeader、summarizedBody、SourceLink)
 
+frontend/components/LinkButton.tsx
+  LinkButton            ボタンに見えるリンク。渡されたリンク先と中身を、リンクとして出す
+
 frontend/components/SourceLink.tsx
-  SourceLink            「元ソースを見る」のリンク(`/articles/{id}`)。移動している間は「読み込み中…」を出す
+  SourceLink            「元ソースを見る」のリンク(`/articles/{id}`)。移動している間は「読み込み中…」を出す。リンクは LinkButton で出す
 
 frontend/components/BackToTopLink.tsx
-  BackToTopLink         「トップページに戻る」のリンク(`/`)
+  BackToTopLink         「トップページに戻る」のリンク(`/`)。リンクは LinkButton で出す
+
+frontend/components/SiteHeading.tsx
+  SiteHeading           見出し「海外ニュース要約」を、`/` へのリンクとして出す
+
+frontend/components/StatusMessage.tsx
+  StatusMessage         0件・エラーの文を、状態の知らせだと分かる見た目で出す
 
 frontend/components/ArticleHeader.tsx
-  ArticleHeader         題名と取得日時(「取得」の文字と、整形済みの fetchedAtText を time タグで)の1行。整形はしない
+  ArticleHeader         題名と取得日時(整形済みの fetchedAtText を time タグで)の1行。整形はしない
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   lib から元ソースを取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
@@ -512,9 +524,21 @@ frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
                               「元ソースを見る」は SourceLink を使う
 
+frontend/components/LinkButton.tsx
+  LinkButton(props)           ({ href: string, children: ReactNode }) -> JSX.Element
+                              href へのリンク(aタグ)を、ボタンの見た目(LinkButton.module.css)で出す。中身は children をそのまま入れる
+
+frontend/components/SiteHeading.tsx
+  SiteHeading()               () -> JSX.Element
+                              h1 の中に、`/` へのリンク(aタグ)で SITE_TITLE を出す(props なし)
+
+frontend/components/StatusMessage.tsx
+  StatusMessage(props)        ({ children: ReactNode, role?: "alert" }) -> JSX.Element
+                              左に線を引いた見た目(StatusMessage.module.css)の p で、children を出す。role は、エラーのときだけ "alert" を渡す(理由：0件は異常ではないので、読み上げソフトに割り込ませないため)
+
 frontend/components/SourceLink.tsx
   SourceLink(props)           ({ id: string }) -> JSX.Element
-                              `/articles/{id}` へのリンク(aタグ)。移動している間(useLinkStatus が pending)は、文字を「読み込み中…」にする
+                              LinkButton で `/articles/{id}` へのリンクを出す。移動している間(useLinkStatus が pending)は、文字を「読み込み中…」にする
 
 frontend/components/ArticleHeader.tsx
   ArticleHeader(props)        ({ title: string, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
@@ -573,8 +597,8 @@ frontend/lib/articles.ts
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
 | 5 | `lib`: `isArticleSource`、`parseArticleSource` | 4項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
 | 6 | `lib`: `fetchArticleSource` | 200 で元ソース / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
-| 7 | `components`: `ArticleHeader`、`SourceLink`、`ArticleCard` | 題名・「取得」と日時・要約・「元ソースを見る」のリンク先(`/articles/{id}`)が出る / 長い題名でも日時が出る。SourceLink は、移動中(pending)なら「読み込み中…」、そうでなければ「元ソースを見る」 |
-| 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文。取得に失敗したらエラー文(`role="alert"`)で、詳細は出ない |
+| 7 | `components`: `ArticleHeader`、`LinkButton`、`SourceLink`、`BackToTopLink`、`ArticleCard` | 題名・日時・要約・「元ソースを見る」のリンク先(`/articles/{id}`)が出る / 長い題名でも日時が出る。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない(失敗側)。SourceLink は、移動中(pending)なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。SiteHeading は、見出し(h1)の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない(0件を alert にしない) |
+| 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文(StatusMessage、role なし)。取得に失敗したらエラー文(StatusMessage、`role="alert"`)で、詳細は出ない |
 | 9 | `components`: `ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 題名・日時・英語の本文(`lang="en"`)・「トップページに戻る」が出る。タブの題名は「記事名 - 海外ニュース要約」 / null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
 | 10 | `app`: `Home`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧(または元ソース)が並ぶ。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSourceTitle の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSourcePage` は Suspense で包まない |
 | 11 | 依存ルール | `lib` が React と Next.js を import していない / 表示専用の部品が `lib` の関数を import していない |

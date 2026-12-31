@@ -198,7 +198,7 @@ How the frontend receives it:
 | Address | Same as the list API |
 
 How the frontend receives it:
-- For 404, it shows "Article not found", and the HTTP status of the screen is also 404. Reason: a deleted article is a normal event, not a problem, so we separate it from the error message. The status is also 404, to tell bookmarks and search engines that the article was deleted.
+- For 404, it shows "Article not found". Reason: a deleted article is a normal event, not a problem, so we separate it from the error message. The HTTP status of the screen stays 200, and Next.js adds `noindex` (a mark that keeps the page out of search results). Reason: with Cache Components, the frame of the page is sent first, and the status is fixed at 200 (the Next.js docs `loading.md`, "Status codes". Checked by running it on 2026-12-28).
 - Anything other than 404 and 200 is treated as an error, and the screen shows a fixed error message.
 - If one of the four fields is missing, or fetchedAt cannot be read as a date and time, it is treated as an error.
 
