@@ -14,8 +14,8 @@ describe("BackToTopLink_test", () => {
     expect(link.getAttribute("href")).toBe("/");
   });
 
-  it("標準の大きさのままで、小さいボタンにはしない(失敗側)", () => {
+  it("LinkButton と同じ、ボタンの見た目のクラスが付く(成功)", () => {
     render(<BackToTopLink />);
-    expect(screen.getByRole("link", { name: "トップページに戻る" }).className).not.toContain("small");
+    expect(screen.getByRole("link", { name: "トップページに戻る" }).className).toContain("button");
   });
 });

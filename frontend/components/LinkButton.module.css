@@ -1,24 +1,23 @@
 /* ボタンに見えるリンク(「元ソースを見る」「トップページに戻る」)。6screen-design.md の5章 */
-/* 白抜きにして、題名より目立たないようにする */
+/* 白抜きにして、題名より目立たないようにする。大きさは以前(1rem、8px 16px、8px)の0.7倍 */
 .button {
   display: inline-block;
-  padding: 8px 16px;
+  padding: 6px 11px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
-  font-size: 1rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
   background: transparent;
   color: var(--accent);
 }
 
-/* 小さい大きさ(「元ソースを見る」)。標準の0.7倍。色・枠・hover・focus は標準と同じ */
-.small {
-  padding: 6px 11px;
-  border-radius: 6px;
-  font-size: 0.7rem;
-}
-
 .button:hover {
   background: var(--accent);
+  color: var(--surface);
+}
+
+/* 押している間は、hover の塗りを少し暗くして、押せた手応えを返す */
+.button:active {
+  background: color-mix(in srgb, var(--accent) 85%, black);
   color: var(--surface);
 }
 

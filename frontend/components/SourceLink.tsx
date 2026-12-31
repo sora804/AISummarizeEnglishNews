@@ -1,7 +1,7 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
-import styles from "./LinkButton.module.css";
+import { useLinkStatus } from "next/link";
+import { LinkButton } from "./LinkButton";
 
 /**
  * リンクの文字。移動している間は「読み込み中…」にする(useLinkStatus は Link の中でしか使えない)
@@ -21,8 +21,8 @@ function SourceLinkText() {
 export function SourceLink({ id }: { id: string }) {
   // id に記号が混ざっても別のURLにならないよう、エンコードしてから入れる
   return (
-    <Link href={`/articles/${encodeURIComponent(id)}`} className={`${styles.button} ${styles.small}`}>
+    <LinkButton href={`/articles/${encodeURIComponent(id)}`}>
       <SourceLinkText />
-    </Link>
+    </LinkButton>
   );
 }
