@@ -14,6 +14,7 @@ describe("ArticleSourcePage_test", () => {
   it("見出しを出し、params の id を ArticleSourceLoader に渡す(成功)", async () => {
     render(await ArticleSourcePage({ params: Promise.resolve({ id: "a1" }) }));
     expect(screen.getByRole("heading", { level: 1, name: "海外ニュース要約" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "海外ニュース要約" }).getAttribute("href")).toBe("/");
     expect(screen.getByText("loader:a1")).toBeTruthy();
   });
 

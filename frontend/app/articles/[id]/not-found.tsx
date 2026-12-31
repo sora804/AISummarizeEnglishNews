@@ -1,4 +1,4 @@
-import { SITE_TITLE } from "@/components/siteTitle";
+import { SiteHeading } from "@/components/SiteHeading";
 import { BackToTopLink } from "@/components/BackToTopLink";
 import styles from "../../page.module.css";
 
@@ -13,7 +13,7 @@ export default function ArticleNotFound() {
   // 削除済みは普通に起きるので、理由と、次にすることを伝える
   return (
     <main className={styles.main}>
-      <h1 className={styles.heading}>{SITE_TITLE}</h1>
+      <SiteHeading />
       <p className={styles.message}>{NOT_FOUND_MESSAGE}</p>
       <BackToTopLink />
     </main>
