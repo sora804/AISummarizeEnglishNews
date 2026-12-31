@@ -65,6 +65,27 @@ Do not rewrite an expected value only to make the test pass. First check whether
 - Do not change a feature and refactor at the same time. Reason: we cannot tell the cause of a failure.
 - When you change a part that has no tests, first write tests that record the current behavior.
 
+## How to handle CSS (the look)
+
+CSS (`*.module.css`, `app/globals.css`) is not a target of TDD. The AI checks it instead.
+Reason: jsdom (the fake browser used in tests) does not calculate layout or colors, so unit tests cannot check the look.
+
+### Steps
+
+1. Take the sizes and colors in `docs-JA/6screen-design.md` as correct, and write the CSS to match them.
+2. Use only the variables in `app/globals.css` for colors. Do not write color values directly. Reason: to change the colors in one place.
+3. After changing CSS, the AI does the following, even if no one asks:
+   1. Start the app (Docker or `npm run dev`).
+   2. In `frontend`, run `npm run check:screens`. It takes screenshots of the top page and the original-source page at PC width (1280px) and smartphone width (375px, to check widths under 480px), and writes the images and the styles calculated by the browser (`styles.json`) to `frontend/screenshots/`.
+   3. Compare the images (broken layout, overflow, impression) and `styles.json` (values of sizes and colors) with `6screen-design.md`. Reason: images are weak at small differences in values, and numbers are weak at broken layout, so we look at both.
+   4. If something differs from the design document, ask a person which one is correct. Reason: if the AI decided the specification by itself, the design document and the code would drift apart.
+4. Run all tests, and confirm that they still pass. Reason: to check that the CSS change did not break a className or the structure.
+
+### What to write in tests, and what not to write
+
+- Write: whether an element exists, the wording, the link target, and other behavior and structure.
+- Do not write: colors, spaces, fonts, and other values of the look.
+
 ## Related test rules
 
 The detailed rules for tests (write both success and failure cases, do not call real external services, and so on) are in "8. Test policy" of `4detail-design.md`.
