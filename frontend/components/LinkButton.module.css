@@ -1,15 +1,25 @@
 /* ボタンに見えるリンク(「元ソースを見る」「トップページに戻る」)。6screen-design.md の5章 */
+/* 白抜きにして、題名より目立たないようにする */
 .button {
   display: inline-block;
   padding: 8px 16px;
+  border: 1px solid var(--accent);
   border-radius: 8px;
   font-size: 1rem;
-  background: var(--foreground);
-  color: var(--surface);
+  background: transparent;
+  color: var(--accent);
+}
+
+/* 小さい大きさ(「元ソースを見る」)。標準の0.7倍。色・枠・hover・focus は標準と同じ */
+.small {
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 0.7rem;
 }
 
 .button:hover {
   background: var(--accent);
+  color: var(--surface);
 }
 
 /* キーボードで選んだとき、今どこにいるか分かるようにする */

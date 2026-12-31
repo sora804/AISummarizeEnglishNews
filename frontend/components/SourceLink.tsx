@@ -21,7 +21,7 @@ function SourceLinkText() {
 export function SourceLink({ id }: { id: string }) {
   // id に記号が混ざっても別のURLにならないよう、エンコードしてから入れる
   return (
-    <Link href={`/articles/${encodeURIComponent(id)}`} className={styles.button}>
+    <Link href={`/articles/${encodeURIComponent(id)}`} className={`${styles.button} ${styles.small}`}>
       <SourceLinkText />
     </Link>
   );

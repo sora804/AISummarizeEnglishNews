@@ -17,6 +17,11 @@ describe("SourceLink_test", () => {
     expect(link.getAttribute("href")).toBe("/articles/a1");
   });
 
+  it("小さい大きさのボタンにする(成功)", () => {
+    render(<SourceLink id="a1" />);
+    expect(screen.getByRole("link", { name: "元ソースを見る" }).className).toContain("small");
+  });
+
   it("移動中(pending)なら「読み込み中…」(失敗側の待ち状態)", () => {
     linkStatus.pending = true;
     render(<SourceLink id="a1" />);
