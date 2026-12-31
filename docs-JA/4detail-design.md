@@ -448,7 +448,7 @@ frontend/components/BackToTopLink.tsx
   BackToTopLink         「トップページに戻る」のリンク（`/`）
 
 frontend/components/ArticleHeader.tsx
-  ArticleHeader         題名と取得日時（「取得」の文字と、整形済みの fetchedAtText を time タグで）の1行。整形はしない
+  ArticleHeader         題名と取得日時（整形済みの fetchedAtText を time タグで）の1行。整形はしない
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   lib から元ソースを取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
@@ -558,7 +558,7 @@ frontend/lib/articles.ts
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
 | 5 | `lib`: `isArticleSource`、`parseArticleSource` | 4項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
 | 6 | `lib`: `fetchArticleSource` | 200 で元ソース / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
-| 7 | `components`: `ArticleHeader`、`SourceLink`、`ArticleCard` | 題名・「取得」と日時・要約・「元ソースを見る」のリンク先（`/articles/{id}`）が出る / 長い題名でも日時が出る。SourceLink は、移動中（pending）なら「読み込み中…」、そうでなければ「元ソースを見る」 |
+| 7 | `components`: `ArticleHeader`、`SourceLink`、`ArticleCard` | 題名・日時・要約・「元ソースを見る」のリンク先（`/articles/{id}`）が出る / 長い題名でも日時が出る。SourceLink は、移動中（pending）なら「読み込み中…」、そうでなければ「元ソースを見る」 |
 | 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文。取得に失敗したらエラー文（`role="alert"`）で、詳細は出ない |
 | 9 | `components`: `ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 題名・日時・英語の本文（`lang="en"`）・「トップページに戻る」が出る。タブの題名は「記事名 - 海外ニュース要約」 / null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
 | 10 | `app`: `Home`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧（または元ソース）が並ぶ。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSourceTitle の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSourcePage` は Suspense で包まない |
