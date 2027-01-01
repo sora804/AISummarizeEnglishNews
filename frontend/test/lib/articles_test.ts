@@ -16,7 +16,7 @@ import {
 
 // APIが返す形(fetchedAtText は無い)と、lib が付ける表示用の日時
 const FETCHED_AT = "2026-12-28T08:00:12+00:00";
-const FETCHED_AT_TEXT = "2026/12/28 17:00";
+const FETCHED_AT_TEXT = "2026年12月28日 17:00";
 const API_ARTICLE = { id: "a1", title: "題名", summarizedBody: "要約", fetchedAt: FETCHED_AT };
 const API_DETAIL = { id: "a1", title: "題名", summarizedBody: "要約", fetchedBody: "English body", fetchedAt: FETCHED_AT };
 const BASE_URL = "http://api.test";
@@ -39,12 +39,20 @@ describe("isValidDateText_test", () => {
 });
 
 describe("formatFetchedAt_test", () => {
-  it("UTCの日時を、日本時間の yyyy/MM/dd HH:mm にする(成功)", () => {
+  it("UTCの日時を、日本時間の yyyy年M月d日 H:mm にする(成功)", () => {
     expect(formatFetchedAt(FETCHED_AT)).toBe(FETCHED_AT_TEXT);
   });
 
-  it("日本時間で日付をまたぐ場合も正しい(成功)", () => {
-    expect(formatFetchedAt("2026-12-28T15:30:00Z")).toBe("2026/12/29 00:30");
+  it("日本時間で日付をまたぐ場合も正しい。時が0でも0を重ねない(成功)", () => {
+    expect(formatFetchedAt("2026-12-28T15:30:00Z")).toBe("2026年12月29日 0:30");
+  });
+
+  it("月・日・時が1桁なら0を付けず、分が1桁なら0を付ける(成功)", () => {
+    expect(formatFetchedAt("2027-01-01T23:05:00Z")).toBe("2027年1月2日 8:05");
+  });
+
+  it("以前の形(yyyy/MM/dd)にはしない(失敗)", () => {
+    expect(formatFetchedAt(FETCHED_AT)).not.toContain("/");
   });
 
   it("日時でなければ例外(失敗)", () => {

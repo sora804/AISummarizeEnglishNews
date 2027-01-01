@@ -493,7 +493,7 @@ frontend/lib/articles.ts
   fetchArticles         backend の GET /articles を呼ぶ。通信のみ担当
   parseArticles         応答を記事の配列にする（各記事に、formatFetchedAt の結果を fetchedAtText として付ける）。1件でも不正なら例外
   isArticle             1件が、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
-  formatFetchedAt       fetchedAt を、日本時間の「2026/12/28 17:00」の形の文字列にする
+  formatFetchedAt       fetchedAt を、日本時間の「2026年12月28日 17:00」の形の文字列にする
   fetchArticleDetail    backend の GET /articles/{id} を呼ぶ。通信のみ担当
   parseArticleDetail    応答を記事1件にする（fetchedAtText を付ける）。不正なら例外
   isArticleDetail       応答が、5項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
@@ -599,7 +599,7 @@ frontend/lib/articles.ts
   isArticle(item)             (item: unknown) -> item is Article
                               4項目とも空でない文字列で、fetchedAt が日時として読めれば true
   formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
-                              日本時間（Asia/Tokyo）の「yyyy/MM/dd HH:mm」にする。日時として読めなければ例外（isArticle、isArticleDetail で検査済みのため、通常は起きない）。parseArticles と parseArticleDetail だけが呼ぶ（部品は呼ばない）
+                              日本時間（Asia/Tokyo）の「yyyy年M月d日 H:mm」にする（月・日・時は0を付けない、分は2桁。例：「2027年1月2日 8:00」）。日時として読めなければ例外（isArticle、isArticleDetail で検査済みのため、通常は起きない）。parseArticles と parseArticleDetail だけが呼ぶ（部品は呼ばない）
   fetchArticleDetail(baseUrl, id)
                               (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               404 なら null（理由：削除済みの記事は、異常ではなく普通に起きるため）。404 と 2xx 以外は例外。id は URL に入れる前にエンコードする（理由：id に記号が混ざっても、別のURLにならないようにするため）
@@ -628,7 +628,7 @@ frontend/lib/articles.ts
 | 順 | 対象 | 先に書くテスト（成功 / 失敗） |
 |---|---|---|
 | 1 | `lib`: `isValidDateText` | ISO 8601の日時は true / 日時でない文字列は false |
-| 2 | `lib`: `formatFetchedAt` | UTCの日時が、日本時間の「yyyy/MM/dd HH:mm」になる（日付をまたぐ場合を含む）/ 日時でなければ例外 |
+| 2 | `lib`: `formatFetchedAt` | UTCの日時が、日本時間の「yyyy年M月d日 H:mm」になる（日付をまたぐ場合、月・日・時が1桁で0が付かない場合、分が1桁で0が付く場合を含む）/ 日時でなければ例外 |
 | 3 | `lib`: `isArticle`、`parseArticles` | 4項目が揃えば `fetchedAtText` 付きの配列 / 項目が空、型が違う、配列でない、日時が読めないなら例外 |
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
 | 5 | `lib`: `isArticleDetail`、`parseArticleDetail`、`splitParagraphs` | 5項目が揃えば `fetchedAtText` と `summarizedParagraphs` 付き。splitParagraphs は、改行（1つ・2つ以上・`\r\n`）で分かれ、前後の空白が除かれ、改行が無ければ1要素 / 項目が空、型が違う、日時が読めない、要約が空白と改行だけなら例外。splitParagraphs は、空白だけなら空の配列 |

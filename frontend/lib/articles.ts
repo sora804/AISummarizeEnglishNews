@@ -30,13 +30,13 @@ export const HTTP_NOT_FOUND = 404;
 // 表示用の日時のタイムゾーン(読者は日本にいるため)
 export const DISPLAY_TIME_ZONE = "Asia/Tokyo";
 
-// 「yyyy/MM/dd HH:mm」を作るための書式(24時間表記)
+// 「yyyy年M月d日 H:mm」を作るための書式(24時間表記。月・日・時は0を付けず、分だけ2桁)
 const FETCHED_AT_FORMAT = new Intl.DateTimeFormat("ja-JP", {
   timeZone: DISPLAY_TIME_ZONE,
   year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
   minute: "2-digit",
   hourCycle: "h23",
 });
@@ -150,7 +150,7 @@ export function splitParagraphs(text: string): string[] {
 }
 
 /**
- * 取得日時を、日本時間の「yyyy/MM/dd HH:mm」の文字列にする
+ * 取得日時を、日本時間の「yyyy年M月d日 H:mm」の文字列にする
  * @param fetchedAt: APIが返したISO 8601の日時
  * @return 表示用の日時。日時として読めなければ例外
  */
@@ -158,10 +158,10 @@ export function formatFetchedAt(fetchedAt: string): string {
   // 検証: 日時として読めなければ、誤った日時を出さないよう例外にする
   if (!isValidDateText(fetchedAt)) throw new Error(`日時として読めません: ${fetchedAt}`);
 
-  // 整形: 日本時間の各部分を取り出し、「yyyy/MM/dd HH:mm」に並べる
+  // 整形: 日本時間の各部分を取り出し、「yyyy年M月d日 H:mm」に並べる
   const parts = FETCHED_AT_FORMAT.formatToParts(new Date(fetchedAt));
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value;
-  return `${part("year")}/${part("month")}/${part("day")} ${part("hour")}:${part("minute")}`;
+  return `${part("year")}年${part("month")}月${part("day")}日 ${part("hour")}:${part("minute")}`;
 }
 
 /**
