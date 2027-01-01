@@ -2,8 +2,8 @@ import logging
 from datetime import datetime, timezone
 
 from domain.fetch import FETCH_SITE_URLS, fetchRule
-from domain.HTTPreq import getRule, getSourceRule
-from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleSource, SummarizedItem
+from domain.HTTPreq import getRule, getDetailRule
+from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail, SummarizedItem
 from domain.retention import getRetentionCutoff
 from domain.summarize import summarizeRule
 from services.dependencies import HandlerDependencies
@@ -27,9 +27,9 @@ def getHandler(dependencies: HandlerDependencies) -> list[SummarizedItem]:
         raise
 
 
-def getSourceHandler(
+def getDetailHandler(
     articleId: str, dependencies: HandlerDependencies
-) -> ArticleSource:
+) -> ArticleDetail:
     """
     idの記事1件(要約・元ソースのページ用の5項目)を取り、検査して返す(要約済みの記事だけ)
     @param articleId: 記事のid
@@ -38,13 +38,13 @@ def getSourceHandler(
     """
 
     # DBから1件取る。DBのエラーはそのまま伝える。無い・未要約は、削除済みとして普通に起きる
-    source = dependencies.repository.getArticleSource(articleId)
-    if source is None:
+    detail = dependencies.repository.getArticleDetail(articleId)
+    if detail is None:
         raise LookupError(f"article not found: {articleId}")
 
     # 5項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
     try:
-        return getSourceRule(source)
+        return getDetailRule(detail)
     except ValueError:
         logging.exception(
             "GET /articles/{id} で返す5項目に空があります: id=%s", articleId

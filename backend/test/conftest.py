@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from domain.models import Article, ArticleSource, SummarizedItem
+from domain.models import Article, ArticleDetail, SummarizedItem
 from services.dependencies import HandlerDependencies
 
 # 偽のDBが記事に付ける取得日時(テストで値を比べられるよう固定する)
@@ -72,14 +72,14 @@ class FakeRepository:
         ]
         return items[:limit]
 
-    def getArticleSource(self, articleId: str) -> ArticleSource | None:
+    def getArticleDetail(self, articleId: str) -> ArticleDetail | None:
         if self.shouldFail:
             raise RuntimeError("db error")
         # 本物の db と同じく、無い記事と未要約の記事は None
         article = self.articles.get(articleId)
         if article is None or not article.summarizedBody:
             return None
-        return ArticleSource(
+        return ArticleDetail(
             article.id,
             article.title,
             article.summarizedBody,

@@ -4,7 +4,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, status
 
 from services.dependencies import HandlerDependencies
-from services.services import getHandler, getSourceHandler
+from services.services import getHandler, getDetailHandler
 
 
 def getRouter(dependencies: HandlerDependencies) -> APIRouter:
@@ -43,7 +43,7 @@ def getRouter(dependencies: HandlerDependencies) -> APIRouter:
 
     # 記事1件(要約と元ソース)を返す。無い・未要約は404、それ以外の失敗は内部の詳細を出さず500
     @router.get("/articles/{articleId}")
-    def getArticleSource(articleId: str) -> dict:
+    def getArticleDetail(articleId: str) -> dict:
         """
         idの記事1件を、要約・元ソースのページ用の5項目で返す
         @param articleId: 記事のid
@@ -51,8 +51,8 @@ def getRouter(dependencies: HandlerDependencies) -> APIRouter:
         """
 
         try:
-            source = getSourceHandler(articleId, dependencies)
-            return {**asdict(source), "fetchedAt": source.fetchedAt.isoformat()}
+            detail = getDetailHandler(articleId, dependencies)
+            return {**asdict(detail), "fetchedAt": detail.fetchedAt.isoformat()}
         except LookupError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="not found"

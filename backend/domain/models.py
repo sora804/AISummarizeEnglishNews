@@ -39,7 +39,7 @@ class SummarizedItem:
 
 
 @dataclass(frozen=True)
-class ArticleSource:
+class ArticleDetail:
     """
     GET /articles/{id} で返す5項目のセット(要約のページと元ソースのページ用)
     @param id: 記事の識別子
@@ -77,7 +77,7 @@ class ArticleRepository(Protocol):
 
     def getSummarizedItem(self, limit: int) -> list[SummarizedItem]: ...
 
-    def getArticleSource(self, articleId: str) -> ArticleSource | None: ...
+    def getArticleDetail(self, articleId: str) -> ArticleDetail | None: ...
 
 
 class Summarizer(Protocol):

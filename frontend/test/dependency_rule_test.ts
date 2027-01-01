@@ -8,9 +8,9 @@ const LIB_FUNCTION_NAMES = [
   "parseArticles",
   "isArticle",
   "formatFetchedAt",
-  "fetchArticleSource",
-  "parseArticleSource",
-  "isArticleSource",
+  "fetchArticleDetail",
+  "parseArticleDetail",
+  "isArticleDetail",
   "isValidDateText",
 ];
 

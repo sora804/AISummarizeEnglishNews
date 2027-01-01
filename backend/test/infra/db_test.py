@@ -223,31 +223,31 @@ def getSummarizedItem_error_test():
     assert db.getSummarizedItem(0) == []  # 0件を頼めば空
 
 
-def getArticleSource_success_test(articleId):
+def getArticleDetail_success_test(articleId):
     db.saveArticle(Article(articleId, "title", "english body"))
     db.saveSummarizedItem(SummarizedItem(articleId, "題名", "要約"))
 
-    source = db.getArticleSource(articleId)
+    detail = db.getArticleDetail(articleId)
 
     # 5項目(要約と、取得した英語のままの本文の両方)
-    assert (source.id, source.title, source.summarizedBody, source.fetchedBody) == (
+    assert (detail.id, detail.title, detail.summarizedBody, detail.fetchedBody) == (
         articleId,
         "題名",
         "要約",
         "english body",
     )
-    assert source.fetchedAt.tzinfo is not None
+    assert detail.fetchedAt.tzinfo is not None
 
 
-def getArticleSource_error_test(articleId, monkeypatch):
+def getArticleDetail_error_test(articleId, monkeypatch):
     # 行が無ければ None
-    assert db.getArticleSource("no-such-id") is None
+    assert db.getArticleDetail("no-such-id") is None
 
     # 未要約の記事は、URL指定でも見せないので None
     db.saveArticle(Article(articleId, "title", "body"))
-    assert db.getArticleSource(articleId) is None
+    assert db.getArticleDetail(articleId) is None
 
     # DBに接続できなければ例外(接続先を、接続できないDBに替える)
     monkeypatch.setenv("DATABASE_URL", "postgresql://invalid:1/none")
     with pytest.raises(Exception):
-        db.getArticleSource("any-id")
+        db.getArticleDetail("any-id")

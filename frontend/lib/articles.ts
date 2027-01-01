@@ -8,7 +8,7 @@ export type Article = {
 };
 
 // 記事1件APIの応答(2system-design.md の「記事1件API」の5項目)。fetchedAtText は lib が付ける表示用の日時
-export type ArticleSource = {
+export type ArticleDetail = {
   id: string;
   title: string;
   summarizedBody: string;
@@ -79,7 +79,7 @@ function hasValidFields(item: unknown, textKeys: readonly string[]): boolean {
 
 // 記事一覧APIの1件が持つべき4項目と、記事1件APIが持つべき5項目
 const ARTICLE_KEYS = ["id", "title", "summarizedBody", "fetchedAt"] as const;
-const ARTICLE_SOURCE_KEYS = ["id", "title", "summarizedBody", "fetchedBody", "fetchedAt"] as const;
+const ARTICLE_DETAIL_KEYS = ["id", "title", "summarizedBody", "fetchedBody", "fetchedAt"] as const;
 
 /**
  * 1件分のデータが、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
@@ -126,7 +126,7 @@ export async function fetchArticles(baseUrl: string): Promise<Article[]> {
 }
 
 /**
- * 文字列が日時として読めるか調べる(isArticle と isArticleSource で共通に使う)
+ * 文字列が日時として読めるか調べる(isArticle と isArticleDetail で共通に使う)
  * @param text: 調べる文字列
  * @return 日時として読めれば true
  */
@@ -153,11 +153,11 @@ export function formatFetchedAt(fetchedAt: string): string {
 /**
  * 記事1件分のデータが、5項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
  * @param item: APIから受け取った値(型は未検証)
- * @return ArticleSource として使えるなら true
+ * @return ArticleDetail として使えるなら true
  */
-export function isArticleSource(item: unknown): item is ArticleSource {
+export function isArticleDetail(item: unknown): item is ArticleDetail {
   // 記事1件APIの5項目で調べる
-  return hasValidFields(item, ARTICLE_SOURCE_KEYS);
+  return hasValidFields(item, ARTICLE_DETAIL_KEYS);
 }
 
 /**
@@ -165,9 +165,9 @@ export function isArticleSource(item: unknown): item is ArticleSource {
  * @param data: APIから受け取ったJSON(型は未検証)
  * @return 記事1件。不正なら例外
  */
-export function parseArticleSource(data: unknown): ArticleSource {
+export function parseArticleDetail(data: unknown): ArticleDetail {
   // 検証: 5項目が揃い、日時が読めるものだけ通す
-  if (!isArticleSource(data)) throw new Error("空または不正な項目を含む元ソースです");
+  if (!isArticleDetail(data)) throw new Error("空または不正な項目を含む元ソースです");
 
   // 整形: 表示用の日本時間の日時を付ける
   const { id, title, summarizedBody, fetchedBody, fetchedAt } = data;
@@ -180,7 +180,7 @@ export function parseArticleSource(data: unknown): ArticleSource {
  * @param id: 記事のid
  * @return 記事1件。404 なら null
  */
-export async function fetchArticleSource(baseUrl: string, id: string): Promise<ArticleSource | null> {
+export async function fetchArticleDetail(baseUrl: string, id: string): Promise<ArticleDetail | null> {
   // 取得: id に記号が混ざっても別のURLにならないよう、エンコードしてから入れる
   const response = await fetch(`${baseUrl}${ARTICLES_PATH}/${encodeURIComponent(id)}`, { cache: "no-store" });
 
@@ -189,5 +189,5 @@ export async function fetchArticleSource(baseUrl: string, id: string): Promise<A
   if (!response.ok) throw new Error(`元ソースの取得に失敗しました: HTTP ${response.status}`);
 
   // 検証: 5項目が揃っているものだけ通す
-  return parseArticleSource(await response.json());
+  return parseArticleDetail(await response.json());
 }

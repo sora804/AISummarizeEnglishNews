@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from domain.HTTPreq import getRule, getSourceRule
-from domain.models import ArticleSource, SummarizedItem
+from domain.HTTPreq import getRule, getDetailRule
+from domain.models import ArticleDetail, SummarizedItem
 
 FETCHED_AT = datetime(2026, 12, 28, 8, 0, tzinfo=timezone.utc)
 
@@ -35,10 +35,10 @@ def getRule_error_test(item):
         getRule([SummarizedItem("0", "ok", "ok", FETCHED_AT), item])
 
 
-def getSourceRule_success_test():
+def getDetailRule_success_test():
     # 5項目が全て非空なら、そのまま返す
-    source = ArticleSource("1", "題名", "要約", "english body", FETCHED_AT)
-    assert getSourceRule(source) == source
+    detail = ArticleDetail("1", "題名", "要約", "english body", FETCHED_AT)
+    assert getDetailRule(detail) == detail
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,7 @@ def getSourceRule_success_test():
         {"fetchedAt": None},
     ],
 )
-def getSourceRule_error_test(emptyField):
+def getDetailRule_error_test(emptyField):
     # 5項目のどれかが空なら ValueError
     fields = {
         "id": "1",
@@ -61,6 +61,6 @@ def getSourceRule_error_test(emptyField):
         "fetchedBody": "body",
         "fetchedAt": FETCHED_AT,
     }
-    source = ArticleSource(**{**fields, **emptyField})
+    detail = ArticleDetail(**{**fields, **emptyField})
     with pytest.raises(ValueError):
-        getSourceRule(source)
+        getDetailRule(detail)

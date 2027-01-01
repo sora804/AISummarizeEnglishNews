@@ -3,21 +3,21 @@ import {
   ARTICLES_PATH,
   DEFAULT_API_BASE_URL,
   fetchArticles,
-  fetchArticleSource,
+  fetchArticleDetail,
   formatFetchedAt,
   getApiBaseUrl,
   isArticle,
-  isArticleSource,
+  isArticleDetail,
   isValidDateText,
   parseArticles,
-  parseArticleSource,
+  parseArticleDetail,
 } from "@/lib/articles";
 
 // APIが返す形(fetchedAtText は無い)と、lib が付ける表示用の日時
 const FETCHED_AT = "2026-12-28T08:00:12+00:00";
 const FETCHED_AT_TEXT = "2026/12/28 17:00";
 const API_ARTICLE = { id: "a1", title: "題名", summarizedBody: "要約", fetchedAt: FETCHED_AT };
-const API_SOURCE = { id: "a1", title: "題名", summarizedBody: "要約", fetchedBody: "English body", fetchedAt: FETCHED_AT };
+const API_DETAIL = { id: "a1", title: "題名", summarizedBody: "要約", fetchedBody: "English body", fetchedAt: FETCHED_AT };
 const BASE_URL = "http://api.test";
 const HTTP_ERROR_STATUS = 500;
 const HTTP_NOT_FOUND_STATUS = 404;
@@ -128,66 +128,66 @@ describe("fetchArticles_test", () => {
   });
 });
 
-describe("isArticleSource_test", () => {
+describe("isArticleDetail_test", () => {
   it("4項目が揃っていれば true(成功)", () => {
-    expect(isArticleSource(API_SOURCE)).toBe(true);
+    expect(isArticleDetail(API_DETAIL)).toBe(true);
   });
 
   it.each([
     ["null", null],
-    ["summarizedBodyが空", { ...API_SOURCE, summarizedBody: "" }],
+    ["summarizedBodyが空", { ...API_DETAIL, summarizedBody: "" }],
     ["summarizedBodyが無い", { id: "a1", title: "題名", fetchedBody: "English body", fetchedAt: FETCHED_AT }],
-    ["fetchedBodyが空", { ...API_SOURCE, fetchedBody: "" }],
-    ["titleが数値", { ...API_SOURCE, title: 1 }],
-    ["fetchedAtが日時でない", { ...API_SOURCE, fetchedAt: "yesterday" }],
+    ["fetchedBodyが空", { ...API_DETAIL, fetchedBody: "" }],
+    ["titleが数値", { ...API_DETAIL, title: 1 }],
+    ["fetchedAtが日時でない", { ...API_DETAIL, fetchedAt: "yesterday" }],
   ])("不正なら false: %s(失敗)", (_name, value) => {
-    expect(isArticleSource(value)).toBe(false);
+    expect(isArticleDetail(value)).toBe(false);
   });
 });
 
-describe("parseArticleSource_test", () => {
+describe("parseArticleDetail_test", () => {
   it("正しい応答は fetchedAtText を付けて返す(成功)", () => {
-    expect(parseArticleSource(API_SOURCE)).toEqual({ ...API_SOURCE, fetchedAtText: FETCHED_AT_TEXT });
+    expect(parseArticleDetail(API_DETAIL)).toEqual({ ...API_DETAIL, fetchedAtText: FETCHED_AT_TEXT });
   });
 
   it.each([
-    ["配列", [API_SOURCE]],
+    ["配列", [API_DETAIL]],
     ["項目が欠けている", { id: "a1" }],
-    ["日時が読めない", { ...API_SOURCE, fetchedAt: "x" }],
+    ["日時が読めない", { ...API_DETAIL, fetchedAt: "x" }],
   ])("不正なら例外: %s(失敗)", (_name, value) => {
-    expect(() => parseArticleSource(value)).toThrow();
+    expect(() => parseArticleDetail(value)).toThrow();
   });
 });
 
-describe("fetchArticleSource_test", () => {
+describe("fetchArticleDetail_test", () => {
   it("200なら元ソースを返し、正しいURLを呼ぶ(成功)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchArticleSource(BASE_URL, "a1")).resolves.toEqual({ ...API_SOURCE, fetchedAtText: FETCHED_AT_TEXT });
+    await expect(fetchArticleDetail(BASE_URL, "a1")).resolves.toEqual({ ...API_DETAIL, fetchedAtText: FETCHED_AT_TEXT });
     expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}${ARTICLES_PATH}/a1`);
   });
 
   it("id は URL に入れる前にエンコードする(成功)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL });
     vi.stubGlobal("fetch", fetchMock);
 
-    await fetchArticleSource(BASE_URL, "a/b?c");
+    await fetchArticleDetail(BASE_URL, "a/b?c");
     expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}${ARTICLES_PATH}/a%2Fb%3Fc`);
   });
 
   it("404なら null(失敗側の通常動作)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: HTTP_NOT_FOUND_STATUS }));
-    await expect(fetchArticleSource(BASE_URL, "a1")).resolves.toBeNull();
+    await expect(fetchArticleDetail(BASE_URL, "a1")).resolves.toBeNull();
   });
 
   it("404 と 2xx 以外は例外(失敗)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: HTTP_ERROR_STATUS }));
-    await expect(fetchArticleSource(BASE_URL, "a1")).rejects.toThrow(String(HTTP_ERROR_STATUS));
+    await expect(fetchArticleDetail(BASE_URL, "a1")).rejects.toThrow(String(HTTP_ERROR_STATUS));
   });
 
   it("応答の中身が不正なら例外(失敗)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: "a1" }) }));
-    await expect(fetchArticleSource(BASE_URL, "a1")).rejects.toThrow();
+    await expect(fetchArticleDetail(BASE_URL, "a1")).rejects.toThrow();
   });
 });

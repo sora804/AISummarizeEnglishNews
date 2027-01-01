@@ -3,7 +3,7 @@ from datetime import datetime
 
 import psycopg
 
-from domain.models import Article, ArticleSource, SummarizedItem
+from domain.models import Article, ArticleDetail, SummarizedItem
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS fetch_site (
@@ -171,7 +171,7 @@ def getSummarizedItem(limit: int) -> list[SummarizedItem]:
     return [SummarizedItem(*row) for row in rows]
 
 
-def getArticleSource(articleId: str) -> ArticleSource | None:
+def getArticleDetail(articleId: str) -> ArticleDetail | None:
     """
     idの記事1件を、5項目(id, title, summarizedBody, fetchedBody, fetchedAt)で取る(要約済みの記事だけ)
     @param articleId: 記事のid
@@ -185,4 +185,4 @@ def getArticleSource(articleId: str) -> ArticleSource | None:
             "WHERE id = %s AND summarized_body IS NOT NULL AND summarized_body <> ''",
             (articleId,),
         ).fetchone()
-    return None if row is None else ArticleSource(*row)
+    return None if row is None else ArticleDetail(*row)

@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 
 import { ArticleSummaryLoader, ArticleSummaryView, getArticleSummaryTitle } from "@/components/ArticleSummaryLoader";
 import { ERROR_MESSAGE } from "@/components/ArticleList";
-import { API_SOURCE, FETCHED_AT_TEXT, SOURCE } from "./fixtures";
+import { API_DETAIL, FETCHED_AT_TEXT, DETAIL } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe("ArticleSummaryView_test", () => {
   it("題名・取得日時・要約の全文を出し、英語の本文は出さない(成功)", () => {
-    render(<ArticleSummaryView source={SOURCE} />);
+    render(<ArticleSummaryView detail={DETAIL} />);
 
     expect(screen.getByRole("heading", { name: "題名1" })).toBeTruthy();
     expect(screen.getByText(FETCHED_AT_TEXT)).toBeTruthy();
@@ -33,7 +33,7 @@ describe("ArticleSummaryView_test", () => {
   });
 
   it("「トップページに戻る」(左)、「元ソースを見る」(右)の順で並ぶ(成功)", () => {
-    render(<ArticleSummaryView source={SOURCE} />);
+    render(<ArticleSummaryView detail={DETAIL} />);
 
     const links = screen.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(["トップページに戻る", "元ソースを見る"]);
@@ -44,7 +44,7 @@ describe("ArticleSummaryView_test", () => {
 
 describe("ArticleSummaryLoader_test", () => {
   it("取得できたら要約を表示する(成功)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
     render(await ArticleSummaryLoader({ id: "a1" }));
     expect(screen.getByText("要約1の全文")).toBeTruthy();
   });
@@ -68,7 +68,7 @@ describe("ArticleSummaryLoader_test", () => {
 
 describe("getArticleSummaryTitle_test", () => {
   it("取得できたら「記事名 - 海外ニュース要約」(成功)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
     await expect(getArticleSummaryTitle("a1")).resolves.toBe("題名1 - 海外ニュース要約");
   });
 

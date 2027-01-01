@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 
 import { ArticleSourceLoader, ArticleSourceView, getArticleSourceTitle } from "@/components/ArticleSourceLoader";
 import { ERROR_MESSAGE } from "@/components/ArticleList";
-import { API_SOURCE, FETCHED_AT_TEXT, SOURCE } from "./fixtures";
+import { API_DETAIL, FETCHED_AT_TEXT, DETAIL } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe("ArticleSourceView_test", () => {
   it("題名・取得日時・英語の本文(lang=en)・要約のページへのリンクを出す(成功)", () => {
-    render(<ArticleSourceView source={SOURCE} />);
+    render(<ArticleSourceView detail={DETAIL} />);
 
     expect(screen.getByRole("heading", { name: "題名1" })).toBeTruthy();
     expect(screen.getByText(FETCHED_AT_TEXT)).toBeTruthy();
@@ -34,7 +34,7 @@ describe("ArticleSourceView_test", () => {
   });
 
   it("要約は出さず、「トップページに戻る」も出さない(取り違えの防止)", () => {
-    render(<ArticleSourceView source={SOURCE} />);
+    render(<ArticleSourceView detail={DETAIL} />);
     expect(screen.queryByText("要約1の全文")).toBeNull();
     expect(screen.queryByRole("link", { name: "トップページに戻る" })).toBeNull();
   });
@@ -42,7 +42,7 @@ describe("ArticleSourceView_test", () => {
 
 describe("ArticleSourceLoader_test", () => {
   it("取得できたら元ソースを表示する(成功)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
     render(await ArticleSourceLoader({ id: "a1" }));
     expect(screen.getByText("English body")).toBeTruthy();
   });
@@ -66,7 +66,7 @@ describe("ArticleSourceLoader_test", () => {
 
 describe("getArticleSourceTitle_test", () => {
   it("取得できたら「記事名(元ソース) - 海外ニュース要約」(成功)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
     await expect(getArticleSourceTitle("a1")).resolves.toBe("題名1(元ソース) - 海外ニュース要約");
   });
 

@@ -1,4 +1,4 @@
-from domain.models import ArticleSource, SummarizedItem
+from domain.models import ArticleDetail, SummarizedItem
 
 
 def getRule(items: list[SummarizedItem]) -> list[SummarizedItem]:
@@ -20,20 +20,20 @@ def getRule(items: list[SummarizedItem]) -> list[SummarizedItem]:
     return items
 
 
-def getSourceRule(source: ArticleSource) -> ArticleSource:
+def getDetailRule(detail: ArticleDetail) -> ArticleDetail:
     """
     GET /articles/{id} で返す5項目(id, title, summarizedBody, fetchedBody, fetchedAt)が全て非空か検査する
-    @param source: DBから取得した記事1件
+    @param detail: DBから取得した記事1件
     @return: 検査済みの記事1件。空の項目が1つでもあれば ValueError
     """
 
     # 空の項目が1つでもあれば失敗にする(未要約の記事は db が除くので、空があれば異常)
     if (
-        not source.id
-        or not source.title
-        or not source.summarizedBody
-        or not source.fetchedBody
-        or source.fetchedAt is None
+        not detail.id
+        or not detail.title
+        or not detail.summarizedBody
+        or not detail.fetchedBody
+        or detail.fetchedAt is None
     ):
-        raise ValueError(f"empty field in source: id={source.id!r}")
-    return source
+        raise ValueError(f"empty field in detail: id={detail.id!r}")
+    return detail

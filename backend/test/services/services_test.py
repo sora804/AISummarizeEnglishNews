@@ -3,12 +3,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.fetch import FETCH_SITE_URLS
-from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleSource
+from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail
 from services.services import (
     deleteExpiredArticles,
     fetchHandler,
     getHandler,
-    getSourceHandler,
+    getDetailHandler,
     registerFetchSites,
     summarizeHandler,
 )
@@ -55,34 +55,34 @@ def getHandler_error_test(dependencies, repository):
         getHandler(dependencies)
 
 
-def getSourceHandler_success_test(dependencies, repository, fakeFetchedAt):
+def getDetailHandler_success_test(dependencies, repository, fakeFetchedAt):
     repository.articles["1"] = Article("1", "題名", "english body", "要約")
 
     # 5項目を返す(要約と、取得した本文の両方)
-    assert getSourceHandler("1", dependencies) == ArticleSource(
+    assert getDetailHandler("1", dependencies) == ArticleDetail(
         "1", "題名", "要約", "english body", fakeFetchedAt
     )
 
 
-def getSourceHandler_error_test(dependencies, repository):
+def getDetailHandler_error_test(dependencies, repository):
     # 記事が無ければ LookupError
     with pytest.raises(LookupError):
-        getSourceHandler("no-such-id", dependencies)
+        getDetailHandler("no-such-id", dependencies)
 
     # 未要約の記事も LookupError(一覧に出ない記事は見せない)
     repository.articles["unsummarized"] = Article("unsummarized", "t", "b", None)
     with pytest.raises(LookupError):
-        getSourceHandler("unsummarized", dependencies)
+        getDetailHandler("unsummarized", dependencies)
 
     # 要約済みなのに題名が空(DBの異常)なら ValueError
     repository.articles["broken"] = Article("broken", "", "body", "要約")
     with pytest.raises(ValueError):
-        getSourceHandler("broken", dependencies)
+        getDetailHandler("broken", dependencies)
 
     # DBのエラーはそのまま伝える
     repository.shouldFail = True
     with pytest.raises(RuntimeError):
-        getSourceHandler("1", dependencies)
+        getDetailHandler("1", dependencies)
 
 
 def fetchHandler_success_test(dependencies, repository, scraper):
