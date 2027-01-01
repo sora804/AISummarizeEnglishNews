@@ -67,11 +67,11 @@ The flow for delivering articles to readers.
 3. The set of four fields is passed to the API.
 4. On success, the API passes the four items to the frontend.
 
-### Single article Get (for the original-source page)
-1. When `GET /articles/{id}` arrives, fetch id, title, fetchedBody, and fetchedAt from the Article table. Only summarized articles are used. Reason: so that an article not in the list cannot be seen by giving its URL. We use the same condition as the list.
+### Single article Get (for the summary page and the original-source page)
+1. When `GET /articles/{id}` arrives, fetch id, title, summarizedBody, fetchedBody, and fetchedAt from the Article table. Only summarized articles are used. Reason: so that an article not in the list cannot be seen by giving its URL. We use the same condition as the list.
 2. If there is no article, or it is not summarized, tell the API side 404. Reason: a deleted article is not a problem; it happens normally. An article is deleted 48 hours after its summary.
-3. Check that the four fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
-4. On success, the API passes the four items to the frontend.
+3. Check that the five fields are not empty. If one is empty, write the error to the log and tell the API side that it is an error. Reason: articles without a summary are already removed by the DB search, so an empty field here means the DB is broken.
+4. On success, the API passes the five items to the frontend.
 
 ### Creating the tables when the API starts
 When the API (uvicorn) starts, it creates the tables if they do not exist (`CreateTable`). `run_scheduler.py` also creates them when it runs, as before. Calling it many times does no harm.
@@ -81,9 +81,9 @@ Reason: if the API starts first while the DB is still new, the tables do not exi
 If the API cannot connect to the DB at start-up, or cannot create the tables, it stops with the exception as it is. Reason: not to start accepting requests in a broken state, and to leave the cause in the log.
 
 ### Role of the frontend
-- It only shows articles to readers. It shows two things: the list of summaries, and the original source (the fetched English body). Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
+- It only shows articles to readers. It shows three things: the list of summaries, one summary, and the original source (the fetched English body). Reason: fetching and summarizing are the job of the backend, and if we keep them apart, a change on one side does not affect the other.
 - From the article list API, it receives only four items: id, title, summarizedBody, and fetchedAt.
-- From the single article API, it receives only four items: id, title, fetchedBody, and fetchedAt.
+- From the single article API, it receives only five items: id, title, summarizedBody, fetchedBody, and fetchedAt.
 - If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
 
 ## Async processing
@@ -186,21 +186,21 @@ How the frontend receives it:
 - Anything other than 200 is treated as an error, and the screen shows a fixed error message.
 - If even one article does not have all four fields, or its fetchedAt cannot be read as a date and time, the whole response is treated as an error. Reason: if we show only a part, we cannot notice that something is missing.
 
-### Single article API (for the original-source page. The agreement between backend and frontend. When you change one side, change this too)
+### Single article API (for the summary page and the original-source page. The agreement between backend and frontend. When you change one side, change this too)
 | Item | Content |
 |---|---|
 | Request | `GET /articles/{id}` (`{id}` is the `id` of the article list API) |
-| Success (200) | `{ "id": string, "title": string, "fetchedBody": string, "fetchedAt": string }` Only summarized articles |
-| Difference from the list API | It does not return `summarizedBody`. It returns `fetchedBody` (the English body we fetched) instead. Reason: the original-source page shows the body, not the summary. `fetchedBody` is long, so we do not add it to the list API. Reason: returning it for up to 20 articles every time would be heavy |
+| Success (200) | `{ "id": string, "title": string, "summarizedBody": string, "fetchedBody": string, "fetchedAt": string }` Only summarized articles |
+| Difference from the list API | It returns `fetchedBody` (the English body we fetched) in addition to the four fields of the list. The summary page uses `summarizedBody`, and the original-source page uses `fetchedBody`. Reason: the two pages use the same API, so we do not add an API. It is only one article, so returning both is not heavy. `fetchedBody` is long, so we do not add it to the list API. Reason: returning it for up to 20 articles every time would be heavy |
 | Shape of fetchedAt | Same as the list API |
 | Not found (404) | `{ "detail": "not found" }`. When no article has that `id`, or the article is not summarized. Reason: so that an article not in the list cannot be seen by typing its URL. An article is deleted 48 hours after its summary, so a bookmarked URL will become 404 some day |
-| Failure (500) | When one of the four fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details (same reason as the list API) |
+| Failure (500) | When one of the five fields is empty (a DB problem). `{ "detail": "internal error" }`. We do not return internal details (same reason as the list API) |
 | Address | Same as the list API |
 
 How the frontend receives it:
 - For 404, it shows "Article not found". Reason: a deleted article is a normal event, not a problem, so we separate it from the error message. The HTTP status of the screen stays 200, and Next.js adds `noindex` (a mark that keeps the page out of search results). Reason: with Cache Components, the frame of the page is sent first, and the status is fixed at 200 (the Next.js docs `loading.md`, "Status codes". Checked by running it on 2026-12-28).
 - Anything other than 404 and 200 is treated as an error, and the screen shows a fixed error message.
-- If one of the four fields is missing, or fetchedAt cannot be read as a date and time, it is treated as an error.
+- If one of the five fields is missing, or fetchedAt cannot be read as a date and time, it is treated as an error.
 
 ### Comparison of the fields returned by the two APIs
 | Item | Article list API `GET /articles` | Single article API `GET /articles/{id}` |
@@ -208,14 +208,14 @@ How the frontend receives it:
 | `id` | Yes | Yes |
 | `title` (the translated Japanese title) | Yes | Yes |
 | `fetchedAt` | Yes | Yes |
-| `summarizedBody` (the Japanese summary) | Yes | No |
+| `summarizedBody` (the Japanese summary) | Yes | Yes |
 | `fetchedBody` (the fetched English body) | No | Yes |
 | Shape | An array. Newest first, up to 20 items | One object |
 | No article, or not summarized | An empty array (not a failure) | 404 |
-| One of the four fields is empty | 500 | 500 |
+| One of the fields is empty | 500 | 500 |
 
 - Reason for not putting `fetchedBody` in the list: returning long bodies for up to 20 articles every time would be heavy.
-- Reason for not putting `summarizedBody` in the single article API: the original-source page shows the body, not the summary.
+- Reason for putting `summarizedBody` in the single article API: to show the full text on the summary page (a spec change on 2027-01-02. Before that, only the original-source page used this API, so it was not included).
 - The API does not return the date and time for display (`fetchedAtText`). The `lib` of the frontend makes it from `fetchedAt`. Reason: converting to Japan time is a need of the screen. See the frontend part of `4detail-design.md`.
 
 # Things forbidden to upload to GitHub

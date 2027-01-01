@@ -135,7 +135,7 @@ backend/services/dependencies.py
 
 backend/services/services.py
   getHandler                新しい順に20件を取り、4項目を検査して返す(要約済みの記事だけ)
-  getSourceHandler          idの記事1件(元ソース用の4項目)を取り、検査して返す(要約済みの記事だけ)
+  getDetailHandler          idの記事1件(要約・元ソースのページ用の5項目)を取り、検査して返す(要約済みの記事だけ)
   registerFetchSites        取得先URLの一覧(FETCH_SITE_URLS)と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
@@ -147,14 +147,14 @@ backend/services/services.py
 backend/domain/models.py
   Article                   記事(id, title, fetchedBody, summarizedBody)
   SummarizedItem            GET /articles で返す4項目(id, title, summarizedBody, fetchedAt)
-  ArticleSource             GET /articles/{id} で返す4項目(id, title, fetchedBody, fetchedAt)
+  ArticleDetail             GET /articles/{id} で返す5項目(id, title, summarizedBody, fetchedBody, fetchedAt)。名前は以前 ArticleSource。要約も返すようになったので、記事1件を表す名前にした
   ArticleRepository         DB操作の約束(infra/db.py が満たす)
   Summarizer                要約の約束(infra/connectAI.py が満たす)
   Scraper                   取得の約束(infra/scraper.py が満たす)
 
 backend/domain/HTTPreq.py
   getRule                   GET /articles で返す4項目が全て非空か検査する
-  getSourceRule             GET /articles/{id} で返す4項目が全て非空か検査する
+  getDetailRule             GET /articles/{id} で返す5項目が全て非空か検査する
 
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
@@ -180,7 +180,7 @@ backend/infra/db.py
   saveSummarizedItem        要約と翻訳した題名を保存する
   deleteSummarizedBefore    要約日時が境目の時刻以前の行を削除する
   getSummarizedItem         4項目を新しい順に取る(要約済みの記事だけ)
-  getArticleSource          idの記事1件を、元ソース用の4項目で取る(要約済みの記事だけ)
+  getArticleDetail          idの記事1件を、5項目で取る(要約済みの記事だけ)
 
 backend/infra/connectAI.py
   connectGminiAPI           geminiAPIと接続する部分のみ担当
@@ -206,8 +206,8 @@ backend/infra/settings.py
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedAt: datetime | None = None }(None を許す理由: 要約を保存するとき(saveSummarizedItem)は、取得日時が分からず、使わないため。GET で返すときに None なら getRule が ValueError にする)
-ArticleSource        (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, fetchedAt: datetime }(API で返すときは、fetchedAt をタイムゾーン付きのISO 8601文字列にする)
-ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleSource)と同じ形
+ArticleDetail        (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedBody: str, fetchedAt: datetime }(API で返すときは、fetchedAt をタイムゾーン付きのISO 8601文字列にする)
+ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleDetail)と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
@@ -226,7 +226,7 @@ backend/api/api.py
                               GET /articles と GET /articles/{id} を持つルーターを作る。API の約束は 2system-design.md の「記事一覧API」と「記事1件API」
                               成功: 200 と、{id, title, summarizedBody, fetchedAt} の配列(新しい順に最大20件。要約済みの記事だけ)
                               失敗: 500 と {"detail": "internal error"}(内部の詳細は返さず、logに残す)
-                              GET /articles/{id}: 成功 200 と {id, title, fetchedBody, fetchedAt}。記事が無い、または未要約なら 404 と {"detail": "not found"}(getSourceHandler の LookupError を 404 にする)。それ以外の失敗(ValueError、DBのエラー)は 500 と {"detail": "internal error"}。API の約束は 2system-design.md の「記事1件API」
+                              GET /articles/{id}: 成功 200 と {id, title, summarizedBody, fetchedBody, fetchedAt}。記事が無い、または未要約なら 404 と {"detail": "not found"}(getDetailHandler の LookupError を 404 にする)。それ以外の失敗(ValueError、DBのエラー)は 500 と {"detail": "internal error"}。API の約束は 2system-design.md の「記事1件API」
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
@@ -251,9 +251,9 @@ backend/scheduler/scheduler.py
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
                               新しい順に20件。4項目に空があれば ValueError。DBのエラーはそのまま伝える
-  getSourceHandler(articleId, dependencies)
-                              (articleId: str, dependencies: HandlerDependencies) -> ArticleSource
-                              repository の getArticleSource で1件取る。None(記事が無い、または未要約)なら LookupError。4項目に空があれば ValueError。DBのエラーはそのまま伝える
+  getDetailHandler(articleId, dependencies)
+                              (articleId: str, dependencies: HandlerDependencies) -> ArticleDetail
+                              repository の getArticleDetail で1件取る。None(記事が無い、または未要約)なら LookupError。5項目に空があれば ValueError。DBのエラーはそのまま伝える
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               FETCH_SITE_URLS と同じになるよう、repository の replaceFetchURL を呼ぶ。失敗は例外のまま伝える
@@ -279,8 +279,8 @@ backend/services/services.py
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
                               4項目が全て非空か検査する。空が1つでもあれば ValueError(未要約の記事は getSummarizedItem が除くので、空があれば異常)
-  getSourceRule(source)       (source: ArticleSource) -> ArticleSource
-                              4項目が全て非空か検査する。空が1つでもあれば ValueError(getArticleSource は未要約の記事を除くので、空があれば異常)
+  getDetailRule(detail)       (detail: ArticleDetail) -> ArticleDetail
+                              5項目が全て非空か検査する。空が1つでもあれば ValueError(getArticleDetail は未要約の記事を除くので、空があれば異常)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -319,8 +319,8 @@ backend/infra/db.py
                               要約日時が cutoff 以前の行を削除し、消した件数を返す(1回で確定)。未要約の行は消さない。タイムゾーンが無ければ ValueError。失敗したら何も変えない
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
                               新しい順。summarized_body が NULL でも空文字でもない行だけ(SQL で絞る。理由: 未要約の行が LIMIT の枠を占めないため)。空の項目の検査はしない(検査は domain の getRule)
-  getArticleSource(articleId) (articleId: str) -> ArticleSource | None
-                              idの行が無い、または summarized_body が NULL か空文字なら None(SQL で絞る。理由: 未要約の記事を、URL指定で見られないようにするため。2system-design.md の「記事1件API」)。空の項目の検査はしない(検査は domain の getSourceRule)
+  getArticleDetail(articleId) (articleId: str) -> ArticleDetail | None
+                              idの行が無い、または summarized_body が NULL か空文字なら None(SQLで絞る。理由：未要約の記事を、URL指定で見られないようにするため。2system-design.md の「記事1件API」)。空の項目の検査はしない(検査は domain の getDetailRule)
 
 backend/infra/connectAI.py
   connectGminiAPI()           () -> genai.Client
@@ -380,24 +380,28 @@ frontend/
 app/
   layout.tsx          全画面共通の枠(HTMLの骨組み)
   page.tsx            記事一覧画面。components を並べるだけ(画面の組み立てのみ)
-  articles/[id]/page.tsx  元ソース画面(/articles/[id])。components を並べるだけ(画面の組み立てのみ)
-  articles/[id]/not-found.tsx  元ソースが見つからないときの画面(notFound() が呼ばれたときに出る。HTTPステータスは200で、noindex が入る)
+  articles/[id]/page.tsx  要約画面(/articles/[id])。components を並べるだけ(画面の組み立てのみ)
+  articles/[id]/source/page.tsx  元ソース画面(/articles/[id]/source)。components を並べるだけ(画面の組み立てのみ)
+  articles/[id]/not-found.tsx  要約・元ソースが見つからないときの画面(notFound() が呼ばれたときに出る。HTTPステータスは200で、noindex が入る)。source/ には置かない(理由：Next.js は、一番近い上の階層の not-found.tsx を使うため、1つで2画面に効く。Next.js の docs `not-found.md`)
 ------------
 components/
   ArticleList.tsx     lib から記事を取り、カードを並べる。記事が0件・エラーのときの表示もここ
-  ArticleCard.tsx     記事1件の表示(title、fetchedAt、summarizedBody、元ソースへのリンク)。API は呼ばない
-  ArticleHeader.tsx   題名と取得日時の1行。ArticleCard と ArticleSourceView で共通に使う(理由: 見た目をそろえ、修正を1か所にするため)
-  ArticleSourceLoader.tsx   lib から元ソースを取り、ArticleSourceView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
-  BackToTopLink.tsx   「トップページに戻る」のリンク。LinkButton に、リンク先 `/` と文字を渡す。ArticleSourceView、取得失敗の表示、not-found.tsx で共通に使う(理由: 3か所で同じものを使い、修正を1か所にするため)
-  LinkButton.tsx      ボタンに見えるリンク。リンク先(href)と中身(文字)を受け取って、リンクを出す。見た目(白抜き、大きさ)は LinkButton.module.css で決める。SourceLink と BackToTopLink が使う(理由：2つのボタンの見た目の決まりを、1か所にするため)。'use client' は付けない(理由：next/link の Link は、サーバー側の部品からも使えるため)。API は呼ばない
+  ArticleCard.tsx     一覧の記事1件の表示(題名のリンク、fetchedAt、summarizedBody の1行)。API は呼ばない
+  ArticleTitleLink.tsx  一覧の題名の、要約のページ(`/articles/{id}`)へのリンク。移動している間は、題名の後ろに「読み込み中…」を出す。見た目は ArticleTitleLink.module.css。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
+  ArticleHeader.tsx   題名と取得日時の1行。ArticleCard、ArticleSummaryView、ArticleSourceView で共通に使う。題名は、文字でもリンクでも入れられる(理由：見た目をそろえ、修正を1か所にするため)
+  ArticleSummaryLoader.tsx  lib から記事1件を取り、ArticleSummaryView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
+  ArticleSourceLoader.tsx   lib から記事1件を取り、ArticleSourceView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
+  BackToSummaryLink.tsx  「要約に戻る」のリンク。LinkButton に、リンク先 `/articles/{id}` と文字を渡す。ArticleSourceView が使う
+  BackToTopLink.tsx   「トップページに戻る」のリンク。LinkButton に、リンク先 `/` と文字を渡す。ArticleSummaryView、取得失敗の表示、not-found.tsx で共通に使う(理由: 複数の場所で同じものを使い、修正を1か所にするため)
+  LinkButton.tsx      ボタンに見えるリンク。リンク先(href)と中身(文字)を受け取って、リンクを出す。見た目(白抜き、大きさ)は LinkButton.module.css で決める。SourceLink、BackToTopLink、BackToSummaryLink が使う(理由：ボタンの見た目の決まりを、1か所にするため)。'use client' は付けない(理由：next/link の Link は、サーバー側の部品からも使えるため)。API は呼ばない
   LinkButton.module.css  ボタンに見えるリンクの見た目。LinkButton だけが使う
-  SiteHeading.tsx     見出し「海外ニュース要約」。`/` へのリンクにする。見た目(下線・字体)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、not-found.tsx で共通に使う(理由：3か所で同じものを使い、修正を1か所にするため)。API は呼ばない
-  StatusMessage.tsx   0件・エラーの文。左に線を引いた見た目(StatusMessage.module.css)で出す。ArticleList と ArticleSourceLoader が使う(理由：0件とエラーの見た目を、1か所にするため)。API は呼ばない
+  SiteHeading.tsx     見出し「海外ニュース要約」。`/` へのリンクにする。見た目(下線・字体)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、articles/[id]/source/page.tsx、not-found.tsx で共通に使う(理由：4か所で同じものを使い、修正を1か所にするため)。API は呼ばない
+  StatusMessage.tsx   0件・エラーの文。左に線を引いた見た目(StatusMessage.module.css)で出す。ArticleList、ArticleSummaryLoader、ArticleSourceLoader が使う(理由：0件とエラーの見た目を、1か所にするため)。API は呼ばない
   siteTitle.ts        サイトの名前(定数 SITE_TITLE)。見出しとタブの題名で共通に使う(理由: 修正を1か所にするため)
-  SourceLink.tsx      「元ソースを見る」のリンク。LinkButton に、リンク先と、移動している間は「読み込み中…」になる文字を渡す。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
+  SourceLink.tsx      「元ソースを見る」のリンク(`/articles/{id}/source`)。ArticleSummaryView が使う。LinkButton に、リンク先と、移動している間は「読み込み中…」になる文字を渡す。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
 ------------
 lib/
-  articles.ts         backendのAPI(GET)を呼び、4項目の空チェックと、fetchedAt が日時として読めるかの確認と、日時の整形(fetchedAtText)をする。API通信、受け取った値の検証、表示用の整形のみ担当
+  articles.ts         backendのAPI(GET)を呼び、項目の空チェックと、fetchedAt が日時として読めるかの確認と、日時の整形(fetchedAtText)をする。API通信、受け取った値の検証、表示用の整形のみ担当
 ------------
 test/
   components/ lib/    上の各ディレクトリと同じ構成。テストファイルを置く(例: test/lib/articles_test.ts)
@@ -423,13 +427,13 @@ flowchart TD
 | ディレクトリ | 役割 | 依存してよい先 | 依存してはいけない先 |
 | --- | --- | --- | --- |
 | `app` | 画面の組み立て | `components` | `lib` |
-| `components` | 表示。記事の取得は `ArticleList` と `ArticleSourceLoader` だけが `lib` を呼ぶ。他の部品は `lib` の型だけを使う | `lib` | `app` |
+| `components` | 表示。記事の取得は `ArticleList`、`ArticleSummaryLoader`、`ArticleSourceLoader` だけが `lib` を呼ぶ。他の部品は `lib` の型だけを使う | `lib` | `app` |
 | `lib` | API通信、受け取った値の検証、表示用の日時の整形 | なし | `app`、`components`、React、Next.js |
 
 ルール:
 1. `lib` は、React と Next.js を import しない。理由: 画面の部品を替えても、通信と検証のテストが壊れないようにするため。
 2. `fetch` で backend を呼ぶのは `lib/articles.ts` だけ。理由: URL と検証を1か所にして、API の変更に強くするため。
-3. 表示専用の部品(`ArticleCard`、`ArticleHeader`、`ArticleListView`、`ArticleSourceView`)は、`lib` から型(`Article`、`ArticleSource`)だけを import し、関数は呼ばない。日時の整形(`formatFetchedAt`)は `lib` が応答を読むときに行い、部品は整形済みの文字列(`fetchedAtText`)を表示するだけにする。理由: 表示部品を、渡したデータだけでテストできるようにするため。
+3. 表示専用の部品(`ArticleCard`、`ArticleHeader`、`ArticleListView`、`ArticleSummaryView`、`ArticleSourceView`)は、`lib` から型(`Article`、`ArticleDetail`)だけを import し、関数は呼ばない。日時の整形(`formatFetchedAt`)は `lib` が応答を読むときに行い、部品は整形済みの文字列(`fetchedAtText`)を表示するだけにする。理由: 表示部品を、渡したデータだけでテストできるようにするため。
 4. `app` は、データの取得も整形もしない。理由: 画面の組み立てと、データの扱いを混ぜないため。
 5. API の URL は `getApiBaseUrl` 経由でのみ取得し、コードに書かない(`2system-design.md` の「ハードコード禁止」)。理由: 環境ごとに変わるため。
 6. 違反は、テストで検出する。たとえば `lib` の import を調べるテストを書く。理由: 規則を、人の注意だけに頼らないため。
@@ -446,8 +450,12 @@ frontend/app/page.tsx
   Home                  見出し(SiteHeading)を出し、ArticleList を並べる。取得中は「読み込み中」を出す
 
 frontend/app/articles/[id]/page.tsx
+  ArticleSummaryPage    見出し(SiteHeading)を出し、ArticleSummaryLoader を並べる。Suspense は使わない。`export const instant = false` を付ける(理由は ArticleSourcePage と同じ)
+  generateMetadata      ブラウザのタブの題名を「記事名 - 海外ニュース要約」にする。題名は getArticleSummaryTitle から受け取る
+
+frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage     見出し(SiteHeading)を出し、ArticleSourceLoader を並べる。Suspense は使わない(理由: 読み込み中は一覧のボタンに出すため、ページに読み込み中の枠は要らない。6screen-design.md の3章)。`export const instant = false` を付ける(理由: Suspense なしで取得を待つページは、Cache Components のビルドの検査で止まるため。Next.js の docs `instant.md`)
-  generateMetadata      ブラウザのタブの題名を「記事名 - 海外ニュース要約」にする(Next.js が呼ぶ関数)。題名は getArticleSourceTitle から受け取る(理由: app は lib を呼ばないため。依存ルールの4)
+  generateMetadata      ブラウザのタブの題名を「記事名(元ソース) - 海外ニュース要約」にする(Next.js が呼ぶ関数)。題名は getArticleSourceTitle から受け取る(理由: app は lib を呼ばないため。依存ルールの4)
 
 frontend/app/articles/[id]/not-found.tsx
   ArticleNotFound       「記事が見つかりません。記事は、要約から48時間たつと削除されます。」と「トップページに戻る」を出す
@@ -457,16 +465,22 @@ frontend/components/ArticleList.tsx
   ArticleListView       記事の配列を一覧にする。0件なら案内文を出す。取得はしない
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           記事1件の表示(ArticleHeader、summarizedBody、SourceLink)
+  ArticleCard           一覧の記事1件の表示(ArticleHeader に ArticleTitleLink を入れる、summarizedBody の1行)
+
+frontend/components/ArticleTitleLink.tsx
+  ArticleTitleLink      一覧の題名を、要約のページ(`/articles/{id}`)へのリンクとして出す。移動している間は、題名の後ろに「読み込み中…」を出す
 
 frontend/components/LinkButton.tsx
   LinkButton            ボタンに見えるリンク。渡されたリンク先と中身を、リンクとして出す
 
 frontend/components/SourceLink.tsx
-  SourceLink            「元ソースを見る」のリンク(`/articles/{id}`)。移動している間は「読み込み中…」を出す。リンクは LinkButton で出す
+  SourceLink            「元ソースを見る」のリンク(`/articles/{id}/source`)。移動している間は「読み込み中…」を出す。リンクは LinkButton で出す
 
 frontend/components/BackToTopLink.tsx
   BackToTopLink         「トップページに戻る」のリンク(`/`)。リンクは LinkButton で出す
+
+frontend/components/BackToSummaryLink.tsx
+  BackToSummaryLink     「要約に戻る」のリンク(`/articles/{id}`)。リンクは LinkButton で出す
 
 frontend/components/SiteHeading.tsx
   SiteHeading           見出し「海外ニュース要約」を、`/` へのリンクとして出す
@@ -477,10 +491,15 @@ frontend/components/StatusMessage.tsx
 frontend/components/ArticleHeader.tsx
   ArticleHeader         題名と取得日時(整形済みの fetchedAtText を time タグで)の1行。整形はしない
 
+frontend/components/ArticleSummaryLoader.tsx
+  ArticleSummaryLoader  lib から記事1件を取り、ArticleSummaryView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
+  ArticleSummaryView    要約1件の表示(ArticleHeader、summarizedBody の全文、左に BackToTopLink・右に SourceLink のボタンの行)。取得はしない
+  getArticleSummaryTitle lib から記事1件を取り、タブの題名の文字列を作る
+
 frontend/components/ArticleSourceLoader.tsx
-  ArticleSourceLoader   lib から元ソースを取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
-  ArticleSourceView     元ソース1件の表示(ArticleHeader、fetchedBody、「トップページに戻る」リンク)。取得はしない
-  getArticleSourceTitle lib から元ソースを取り、タブの題名の文字列を作る
+  ArticleSourceLoader   lib から記事1件を取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
+  ArticleSourceView     元ソース1件の表示(ArticleHeader、fetchedBody、BackToSummaryLink)。取得はしない
+  getArticleSourceTitle lib から記事1件を取り、タブの題名の文字列を作る
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         接続先URLを返す。環境変数 API_BASE_URL、なければ既定値
@@ -488,17 +507,17 @@ frontend/lib/articles.ts
   parseArticles         応答を記事の配列にする(各記事に、formatFetchedAt の結果を fetchedAtText として付ける)。1件でも不正なら例外
   isArticle             1件が、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
   formatFetchedAt       fetchedAt を、日本時間の「2026/12/28 17:00」の形の文字列にする
-  fetchArticleSource    backend の GET /articles/{id} を呼ぶ。通信のみ担当
-  parseArticleSource    応答を元ソース1件にする(fetchedAtText を付ける)。不正なら例外
-  isArticleSource       応答が、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
-  isValidDateText       文字列が日時として読めるか調べる。isArticle と isArticleSource で共通に使う(理由: 同じ検査を2か所に書かないため)
+  fetchArticleDetail    backend の GET /articles/{id} を呼ぶ。通信のみ担当
+  parseArticleDetail    応答を記事1件にする(fetchedAtText を付ける)。不正なら例外
+  isArticleDetail       応答が、5項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
+  isValidDateText       文字列が日時として読めるか調べる。isArticle と isArticleDetail で共通に使う(理由：同じ検査を2か所に書かないため)
 ```
 
 `ArticleList` と `ArticleListView` を分ける理由: 取得(通信)と表示を分け、表示だけを、偽の記事でテストできるようにするためです。
 
 ## 4. 関数の input / output(型)
 
-コードの型(`lib/articles.ts` の `Article`)に合わせて書きます。API の約束(URL、成功と失敗の応答)は、`2system-design.md` の「記事一覧API」と「記事1件API」を見てください。ここの `fetchArticles`、`parseArticles`、`fetchArticleSource`、`parseArticleSource` は、その約束に合わせます。理由: backend と食い違わないようにするためです。
+コードの型(`lib/articles.ts` の `Article`)に合わせて書きます。API の約束(URL、成功と失敗の応答)は、`2system-design.md` の「記事一覧API」と「記事1件API」を見てください。ここの `fetchArticles`、`parseArticles`、`fetchArticleDetail`、`parseArticleDetail` は、その約束に合わせます。理由: backend と食い違わないようにするためです。
 
 ```
 frontend/app/page.tsx
@@ -511,6 +530,12 @@ frontend/components/ArticleList.tsx
                               articles が空なら案内文の要素を返す
 
 frontend/app/articles/[id]/page.tsx
+  ArticleSummaryPage(props)   ({ params: Promise<{ id: string }> }) -> Promise<JSX.Element>
+                              params から id を取り出し、ArticleSummaryLoader に渡す。Suspense で包まない
+  generateMetadata(props)     ({ params: Promise<{ id: string }> }) -> Promise<Metadata>
+                              title に getArticleSummaryTitle(id) の結果を入れる
+
+frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage(props)    ({ params: Promise<{ id: string }> }) -> Promise<JSX.Element>
                               params から id を取り出し、ArticleSourceLoader に渡す。Suspense で包まない
   generateMetadata(props)     ({ params: Promise<{ id: string }> }) -> Promise<Metadata>
@@ -522,7 +547,11 @@ frontend/app/articles/[id]/not-found.tsx
 
 frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
-                              「元ソースを見る」は SourceLink を使う
+                              題名は ArticleTitleLink を使う。要約は1行だけ出し、はみ出す分は「…」にする(ArticleCard.module.css)。ボタンは置かない
+
+frontend/components/ArticleTitleLink.tsx
+  ArticleTitleLink(props)     ({ id: string, title: string }) -> JSX.Element
+                              `/articles/{id}` へのリンクで title を出す。移動している間(useLinkStatus が pending)は、title の後ろに「読み込み中…」を足す(title は消さない)
 
 frontend/components/LinkButton.tsx
   LinkButton(props)           ({ href: string, children: ReactNode }) -> JSX.Element
@@ -538,23 +567,36 @@ frontend/components/StatusMessage.tsx
 
 frontend/components/SourceLink.tsx
   SourceLink(props)           ({ id: string }) -> JSX.Element
-                              LinkButton で `/articles/{id}` へのリンクを出す。移動している間(useLinkStatus が pending)は、文字を「読み込み中…」にする
+                              LinkButton で `/articles/{id}/source` へのリンクを出す。移動している間(useLinkStatus が pending)は、文字を「読み込み中…」にする
+
+frontend/components/BackToSummaryLink.tsx
+  BackToSummaryLink(props)    ({ id: string }) -> JSX.Element
+                              LinkButton で `/articles/{id}` へのリンクを、「要約に戻る」の文字で出す
 
 frontend/components/ArticleHeader.tsx
-  ArticleHeader(props)        ({ title: string, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
-                              fetchedAt は time タグの datetime に、fetchedAtText は表示に使う
+  ArticleHeader(props)        ({ title: ReactNode, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
+                              title は h2 の中にそのまま入れる(一覧は ArticleTitleLink、要約・元ソースは文字。理由：題名の見た目と日時の並びを1か所に保ったまま、一覧だけリンクにするため)。fetchedAt は time タグの datetime に、fetchedAtText は表示に使う
+
+frontend/components/ArticleSummaryLoader.tsx
+  ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
+                              ArticleSourceLoader と同じ。null なら notFound()、それ以外の例外ならエラー文の要素を返す
+  ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
+                              summarizedBody の全文と、左に BackToTopLink・右に SourceLink のボタンの行を出す
+  getArticleSummaryTitle(id)  (id: string) -> Promise<string>
+                              成功なら「記事名 - 海外ニュース要約」。null なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
-                              fetchArticleSource が null なら notFound() を呼ぶ(Next.js が特別な例外を投げ、ArticleNotFound が出る。HTTPステータスは200のままで、noindex が入る)。それ以外の例外のときは、例外を投げず、エラー文の要素を返す(詳細は画面に出さず、ログに残す)
-  ArticleSourceView(props)    ({ source: ArticleSource }) -> JSX.Element
+                              fetchArticleDetail が null なら notFound() を呼ぶ(Next.js が特別な例外を投げ、ArticleNotFound が出る。HTTPステータスは200のままで、noindex が入る)。それ以外の例外のときは、例外を投げず、エラー文の要素を返す(詳細は画面に出さず、ログに残す)
+  ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
+                              fetchedBody と BackToSummaryLink を出す
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
-                              成功なら「記事名 - 海外ニュース要約」。null(見つからない)なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」(例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため)
+                              成功なら「記事名(元ソース) - 海外ニュース要約」。null(見つからない)なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」(例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため)
                               ページ本体と同じ記事を取るが、Next.js は同じリクエスト中の同じ fetch をまとめる(メモ化)ので、backend への通信は1回で済む(Next.js の docs `glossary.md` の Memoization。同じURL・同じ options の GET が対象)
 ---------------------------------------
 frontend/lib/articles.ts
   type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
-  type ArticleSource          { id: string, title: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
+  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
                               fetchedAt は API が返したISO 8601の文字列。fetchedAtText は、lib が付ける日本時間の表示用(API は返さない)
 
   getApiBaseUrl()             () -> string
@@ -565,14 +607,14 @@ frontend/lib/articles.ts
   isArticle(item)             (item: unknown) -> item is Article
                               4項目とも空でない文字列で、fetchedAt が日時として読めれば true
   formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
-                              日本時間(Asia/Tokyo)の「yyyy/MM/dd HH:mm」にする。日時として読めなければ例外(isArticle、isArticleSource で検査済みのため、通常は起きない)。parseArticles と parseArticleSource だけが呼ぶ(部品は呼ばない)
-  fetchArticleSource(baseUrl, id)
-                              (baseUrl: string, id: string) -> Promise<ArticleSource | null>
+                              日本時間(Asia/Tokyo)の「yyyy/MM/dd HH:mm」にする。日時として読めなければ例外(isArticle、isArticleDetail で検査済みのため、通常は起きない)。parseArticles と parseArticleDetail だけが呼ぶ(部品は呼ばない)
+  fetchArticleDetail(baseUrl, id)
+                              (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               404 なら null(理由: 削除済みの記事は、異常ではなく普通に起きるため)。404 と 2xx 以外は例外。id は URL に入れる前にエンコードする(理由: id に記号が混ざっても、別のURLにならないようにするため)
-  parseArticleSource(data)    (data: unknown) -> ArticleSource
+  parseArticleDetail(data)    (data: unknown) -> ArticleDetail
                               不正なら例外。fetchedAtText を付ける
-  isArticleSource(item)       (item: unknown) -> item is ArticleSource
-                              4項目とも空でない文字列で、fetchedAt が日時として読めれば true
+  isArticleDetail(item)       (item: unknown) -> item is ArticleDetail
+                              5項目とも空でない文字列で、fetchedAt が日時として読めれば true
   isValidDateText(text)       (text: string) -> boolean
                               日時として読めれば true
 ```
@@ -586,7 +628,7 @@ frontend/lib/articles.ts
 テストの規則:
 - 成功と失敗の両方を書く(CLAUDE.md)。
 - 本物の backend は呼ばない。`fetch` は、偽物に差し替える。理由: backend が動いていなくてもテストでき、結果が毎回同じになるため。
-- 表示部品のテストには、偽の `Article` と `ArticleSource` を渡す。理由: 表示だけを確かめるため(依存ルールの3)。
+- 表示部品のテストには、偽の `Article` と `ArticleDetail` を渡す。理由: 表示だけを確かめるため(依存ルールの3)。
 
 順番:
 | 順 | 対象 | 先に書くテスト(成功 / 失敗) |
@@ -595,10 +637,10 @@ frontend/lib/articles.ts
 | 2 | `lib`: `formatFetchedAt` | UTCの日時が、日本時間の「yyyy/MM/dd HH:mm」になる(日付をまたぐ場合を含む)/ 日時でなければ例外 |
 | 3 | `lib`: `isArticle`、`parseArticles` | 4項目が揃えば `fetchedAtText` 付きの配列 / 項目が空、型が違う、配列でない、日時が読めないなら例外 |
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
-| 5 | `lib`: `isArticleSource`、`parseArticleSource` | 4項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
-| 6 | `lib`: `fetchArticleSource` | 200 で元ソース / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
-| 7 | `components`: `ArticleHeader`、`LinkButton`、`SourceLink`、`BackToTopLink`、`ArticleCard` | 題名・日時・要約・「元ソースを見る」のリンク先(`/articles/{id}`)が出る / 長い題名でも日時が出る。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない(失敗側)。SourceLink は、移動中(pending)なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。SiteHeading は、見出し(h1)の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない(0件を alert にしない) |
+| 5 | `lib`: `isArticleDetail`、`parseArticleDetail` | 5項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
+| 6 | `lib`: `fetchArticleDetail` | 200 で記事1件 / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
+| 7 | `components`: `ArticleHeader`、`LinkButton`、`ArticleTitleLink`、`SourceLink`、`BackToTopLink`、`BackToSummaryLink`、`ArticleCard` | ArticleCard は、題名のリンク先が `/articles/{id}`、日時・要約が出て、ボタンが無い / 長い題名でも日時が出る。ArticleHeader は、文字でもリンクでも h2 の中に題名が出る。ArticleTitleLink は、移動中なら題名と「読み込み中…」の両方、そうでなければ題名だけ。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない(失敗側)。SourceLink は、行き先が `/articles/{id}/source` で、移動中(pending)なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。BackToSummaryLink は、「要約に戻る」で、行き先が `/articles/{id}`。SiteHeading は、見出し(h1)の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない(0件を alert にしない) |
 | 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文(StatusMessage、role なし)。取得に失敗したらエラー文(StatusMessage、`role="alert"`)で、詳細は出ない |
-| 9 | `components`: `ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 題名・日時・英語の本文(`lang="en"`)・「トップページに戻る」が出る。タブの題名は「記事名 - 海外ニュース要約」 / null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
-| 10 | `app`: `Home`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧(または元ソース)が並ぶ。見出しの中のリンクの行き先が `/`(3画面とも)。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSourceTitle の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSourcePage` は Suspense で包まない。`ArticleNotFound` の案内文には、0件・エラーの見た目(StatusMessage。左に線を引いた、状態を知らせる文の部品)を付けない |
+| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・要約の全文・「トップページに戻る」と「元ソースを見る」が、この順で出る。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・英語の本文(`lang="en"`)・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
+| 10 | `app`: `Home`、`ArticleSummaryPage`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧(または要約、元ソース)が並ぶ。見出しの中のリンクの行き先が `/`(4画面とも)。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSummaryTitle(元ソースは getArticleSourceTitle)の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSummaryPage` と `ArticleSourcePage` は Suspense で包まない。`ArticleNotFound` の案内文には、0件・エラーの見た目(StatusMessage。左に線を引いた、状態を知らせる文の部品)を付けない |
 | 11 | 依存ルール | `lib` が React と Next.js を import していない / 表示専用の部品が `lib` の関数を import していない |

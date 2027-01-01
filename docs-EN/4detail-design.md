@@ -135,7 +135,7 @@ backend/services/dependencies.py
 
 backend/services/services.py
   getHandler                Takes the newest 20, checks the four fields, and returns them (only summarized articles)
-  getSourceHandler          Takes one article by id (the four fields for the original-source page), checks it, and returns it (only summarized articles)
+  getDetailHandler          Takes one article by id (the five fields for the summary page and the original-source page), checks it, and returns it (only summarized articles)
   registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
   fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler and deleteExpiredArticles in this order
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
@@ -147,14 +147,14 @@ backend/services/services.py
 backend/domain/models.py
   Article                   An article (id, title, fetchedBody, summarizedBody)
   SummarizedItem            The four fields returned by GET /articles (id, title, summarizedBody, fetchedAt)
-  ArticleSource             The four fields returned by GET /articles/{id} (id, title, fetchedBody, fetchedAt)
+  ArticleDetail             The five fields returned by GET /articles/{id} (id, title, summarizedBody, fetchedBody, fetchedAt). Its old name was ArticleSource. It now returns the summary too, so we gave it a name that means one article
   ArticleRepository         The contract of DB operations (infra/db.py satisfies it)
   Summarizer                The contract of summarizing (infra/connectAI.py satisfies it)
   Scraper                   The contract of fetching (infra/scraper.py satisfies it)
 
 backend/domain/HTTPreq.py
   getRule                   Checks that all four fields returned by GET /articles are not empty
-  getSourceRule             Checks that all four fields returned by GET /articles/{id} are not empty
+  getDetailRule             Checks that all five fields returned by GET /articles/{id} are not empty
 
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
@@ -180,7 +180,7 @@ backend/infra/db.py
   saveSummarizedItem        Saves the summary and the translated title
   deleteSummarizedBefore    Deletes rows whose summarized time is at or before the boundary time
   getSummarizedItem         Gets the four fields, newest first (only summarized articles)
-  getArticleSource          Gets one article by id, as the four fields for the original-source page (only summarized articles)
+  getArticleDetail          Gets one article by id, as the five fields (only summarized articles)
 
 backend/infra/connectAI.py
   connectGminiAPI           Only connects to the Gemini API
@@ -206,8 +206,8 @@ Types of the classes:
 ```
 Article              (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, summarizedBody: str | None = None }
 SummarizedItem       (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedAt: datetime } (when returned by the API, it becomes an ISO 8601 string with a time zone)
-ArticleSource        (backend/domain/models.py)  { id: str, title: str, fetchedBody: str, fetchedAt: datetime } (when returned by the API, fetchedAt becomes an ISO 8601 string with a time zone)
-ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleSource)
+ArticleDetail        (backend/domain/models.py)  { id: str, title: str, summarizedBody: str, fetchedBody: str, fetchedAt: datetime } (when returned by the API, fetchedAt becomes an ISO 8601 string with a time zone)
+ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleDetail)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
@@ -226,7 +226,7 @@ backend/api/api.py
                               Makes a router that has GET /articles and GET /articles/{id}. The API agreements are "Article list API" and "Single article API" in 2system-design.md
                               Success: 200 and an array of {id, title, summarizedBody, fetchedAt} (newest first, up to 20; only summarized articles)
                               Failure: 500 and {"detail": "internal error"} (no internal details are returned; they go to the log)
-                              GET /articles/{id}: success is 200 and {id, title, fetchedBody, fetchedAt}. If there is no such article, or it is not summarized, 404 and {"detail": "not found"} (the LookupError of getSourceHandler becomes 404). Other failures (ValueError, DB errors) are 500 and {"detail": "internal error"}. The API agreement is "Single article API" in 2system-design.md
+                              GET /articles/{id}: success is 200 and {id, title, summarizedBody, fetchedBody, fetchedAt}. If there is no such article, or it is not summarized, 404 and {"detail": "not found"} (the LookupError of getDetailHandler becomes 404). Other failures (ValueError, DB errors) are 500 and {"detail": "internal error"}. The API agreement is "Single article API" in 2system-design.md
 
 backend/main.py
   createApp(dependencies)     (dependencies: HandlerDependencies) -> FastAPI
@@ -251,9 +251,9 @@ backend/scheduler/scheduler.py
 backend/services/services.py
   getHandler(dependencies)    (dependencies: HandlerDependencies) -> list[SummarizedItem]
                               The newest 20. ValueError if any of the four fields is empty. DB errors are passed on as they are
-  getSourceHandler(articleId, dependencies)
-                              (articleId: str, dependencies: HandlerDependencies) -> ArticleSource
-                              Gets one article with getArticleSource of the repository. LookupError if it returns None (no such article, or not summarized). ValueError if any of the four fields is empty. DB errors are passed on as they are
+  getDetailHandler(articleId, dependencies)
+                              (articleId: str, dependencies: HandlerDependencies) -> ArticleDetail
+                              Gets one article with getArticleDetail of the repository. LookupError if it returns None (no such article, or not summarized). ValueError if any of the five fields is empty. DB errors are passed on as they are
   registerFetchSites(dependencies)
                               (dependencies: HandlerDependencies) -> None
                               Calls replaceFetchURL of the repository so that the table matches FETCH_SITE_URLS. A failure is passed on as an exception
@@ -279,8 +279,8 @@ backend/services/services.py
 backend/domain/HTTPreq.py
   getRule(items)              (items: list[SummarizedItem]) -> list[SummarizedItem]
                               Checks that all four fields are not empty. ValueError if even one is empty (getSummarizedItem removes articles without a summary, so an empty field is a problem)
-  getSourceRule(source)       (source: ArticleSource) -> ArticleSource
-                              Checks that all four fields are not empty. ValueError if even one is empty (getArticleSource removes articles without a summary, so an empty field is a problem)
+  getDetailRule(detail)       (detail: ArticleDetail) -> ArticleDetail
+                              Checks that all five fields are not empty. ValueError if even one is empty (getArticleDetail removes articles without a summary, so an empty field is a problem)
 
 backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
@@ -319,8 +319,8 @@ backend/infra/db.py
                               Deletes rows whose summarized time is at or before cutoff, and returns the number of deleted rows (confirmed in one step). It does not delete rows that are not summarized. ValueError if there is no time zone. On failure, nothing is changed
   getSummarizedItem(limit)    (limit: int) -> list[SummarizedItem]
                               Newest first. Only rows whose summarized_body is neither NULL nor an empty string (filtered in SQL. Reason: so that rows without a summary do not take places in LIMIT). It does not check for empty fields (the check is getRule in domain)
-  getArticleSource(articleId) (articleId: str) -> ArticleSource | None
-                              None if there is no row for the id, or summarized_body is NULL or an empty string (filtered in SQL. Reason: so that an article without a summary cannot be seen by typing its URL. See "Single article API" in 2system-design.md). It does not check for empty fields (the check is getSourceRule in domain)
+  getArticleDetail(articleId) (articleId: str) -> ArticleDetail | None
+                              None if there is no row for the id, or summarized_body is NULL or an empty string (filtered in SQL. Reason: so that an article without a summary cannot be seen by typing its URL. See "Single article API" in 2system-design.md). It does not check for empty fields (the check is getDetailRule in domain)
 
 backend/infra/connectAI.py
   connectGminiAPI()           () -> genai.Client
@@ -380,24 +380,28 @@ frontend/
 app/
   layout.tsx          The frame common to all screens (the HTML skeleton)
   page.tsx            The article list screen. Only places components (only assembles the screen)
-  articles/[id]/page.tsx  The original-source screen (/articles/[id]). Only places components (only assembles the screen)
-  articles/[id]/not-found.tsx  The screen for when the original source is not found (shown when notFound() is called. The HTTP status is 200, and noindex is added)
+  articles/[id]/page.tsx  The summary screen (/articles/[id]). Only places components (only assembles the screen)
+  articles/[id]/source/page.tsx  The original-source screen (/articles/[id]/source). Only places components (only assembles the screen)
+  articles/[id]/not-found.tsx  The screen for when the summary or the original source is not found (shown when notFound() is called. The HTTP status is 200, and noindex is added). We do not put one in source/ (Reason: Next.js uses the nearest not-found.tsx in an upper level, so one file works for both screens. The Next.js docs `not-found.md`)
 ------------
 components/
   ArticleList.tsx     Gets articles from lib and places the cards. It also shows the display for 0 articles and for errors
-  ArticleCard.tsx     Shows one article (title, fetchedAt, summarizedBody, and the link to the original source). It does not call the API
-  ArticleHeader.tsx   One line of title and fetch time. Used by both ArticleCard and ArticleSourceView (Reason: to keep the look the same and to fix it in one place)
-  ArticleSourceLoader.tsx   Gets the original source from lib and passes it to ArticleSourceView. It calls notFound() when the article is not found. It also shows the display for errors
-  BackToTopLink.tsx   The "Back to top page" link. It passes the link target `/` and the text to LinkButton. Used in common by ArticleSourceView, the display for fetching failure, and not-found.tsx (Reason: the same part is used in 3 places, and we fix it in one place)
-  LinkButton.tsx      A link that looks like a button. It takes the link target (href) and the content (text), and shows the link. The look (outline style, size) is decided in LinkButton.module.css. SourceLink and BackToTopLink use it (Reason: to keep the rules of the look of the two buttons in one place). It has no 'use client' (Reason: `Link` of next/link can be used also from a part that runs on the server). It does not call the API
+  ArticleCard.tsx     Shows one article in the list (the title link, fetchedAt, and one line of summarizedBody). It does not call the API
+  ArticleTitleLink.tsx  The link from a title in the list to the summary page (`/articles/{id}`). While the page is moving, it shows "Loading..." after the title. The look is in ArticleTitleLink.module.css. It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
+  ArticleHeader.tsx   One line of title and fetch time. Used in common by ArticleCard, ArticleSummaryView, and ArticleSourceView. The title can be text or a link (Reason: to keep the look the same and to fix it in one place)
+  ArticleSummaryLoader.tsx  Gets one article from lib and passes it to ArticleSummaryView. It calls notFound() when the article is not found. It also shows the display for errors
+  ArticleSourceLoader.tsx   Gets one article from lib and passes it to ArticleSourceView. It calls notFound() when the article is not found. It also shows the display for errors
+  BackToSummaryLink.tsx  The "Back to summary" link. It passes the link target `/articles/{id}` and the text to LinkButton. ArticleSourceView uses it
+  BackToTopLink.tsx   The "Back to top page" link. It passes the link target `/` and the text to LinkButton. Used in common by ArticleSummaryView, the display for fetching failure, and not-found.tsx (Reason: the same part is used in several places, and we fix it in one place)
+  LinkButton.tsx      A link that looks like a button. It takes the link target (href) and the content (text), and shows the link. The look (outline style, size) is decided in LinkButton.module.css. SourceLink, BackToTopLink, and BackToSummaryLink use it (Reason: to keep the rules of the look of the buttons in one place). It has no 'use client' (Reason: `Link` of next/link can be used also from a part that runs on the server). It does not call the API
   LinkButton.module.css  The look of the link that looks like a button. Only LinkButton uses it
-  SiteHeading.tsx     The heading "海外ニュース要約". It is a link to `/`. The look (underline, font) is decided in SiteHeading.module.css. Used in common by page.tsx, articles/[id]/page.tsx, and not-found.tsx (Reason: to use the same thing in three places and fix it in one place). It does not call the API
-  StatusMessage.tsx   The "0 articles" and error messages. Shown with a line on the left (StatusMessage.module.css). Used by ArticleList and ArticleSourceLoader (Reason: to keep the look of "0 articles" and errors in one place). It does not call the API
+  SiteHeading.tsx     The heading "海外ニュース要約". It is a link to `/`. The look (underline, font) is decided in SiteHeading.module.css. Used in common by page.tsx, articles/[id]/page.tsx, articles/[id]/source/page.tsx, and not-found.tsx (Reason: to use the same thing in four places and fix it in one place). It does not call the API
+  StatusMessage.tsx   The "0 articles" and error messages. Shown with a line on the left (StatusMessage.module.css). Used by ArticleList, ArticleSummaryLoader, and ArticleSourceLoader (Reason: to keep the look of "0 articles" and errors in one place). It does not call the API
   siteTitle.ts        The name of the site (the constant SITE_TITLE). Used in common by the heading and the title of the tab (Reason: to fix it in one place)
-  SourceLink.tsx      The "View original source" link. It passes the link target and the text to LinkButton (the text becomes "Loading..." while the page is moving). It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
+  SourceLink.tsx      The "View original source" link (`/articles/{id}/source`). ArticleSummaryView uses it. It passes the link target and the text to LinkButton (the text becomes "Loading..." while the page is moving). It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
 ------------
 lib/
-  articles.ts         Calls the backend API (GET), checks the four fields for empty values, checks that fetchedAt can be read as a date and time, and formats the time (fetchedAtText). Only API communication, checking the received values, and formatting for display
+  articles.ts         Calls the backend API (GET), checks the fields for empty values, checks that fetchedAt can be read as a date and time, and formats the time (fetchedAtText). Only API communication, checking the received values, and formatting for display
 ------------
 test/
   components/ lib/    The same structure as the directories above. Test files go here (example: test/lib/articles_test.ts)
@@ -423,13 +427,13 @@ flowchart TD
 | Directory | Role | May depend on | Must not depend on |
 | --- | --- | --- | --- |
 | `app` | Assembles the screen | `components` | `lib` |
-| `components` | Display. Only `ArticleList` and `ArticleSourceLoader` call `lib` to get articles. The other parts use only the types of `lib` | `lib` | `app` |
+| `components` | Display. Only `ArticleList`, `ArticleSummaryLoader`, and `ArticleSourceLoader` call `lib` to get articles. The other parts use only the types of `lib` | `lib` | `app` |
 | `lib` | API communication, checking the received values, and formatting the time for display | None | `app`, `components`, React, Next.js |
 
 Rules:
 1. `lib` does not import React or Next.js. Reason: so that the tests of communication and checking do not break when we change the display parts.
 2. Only `lib/articles.ts` calls the backend with `fetch`. Reason: to keep the URL and the checks in one place, so API changes are easy to handle.
-3. The display-only parts (`ArticleCard`, `ArticleHeader`, `ArticleListView`, `ArticleSourceView`) import only the types (`Article`, `ArticleSource`) from `lib`, and do not call functions. `lib` formats the time (`formatFetchedAt`) when it reads the response, and the parts only show the formatted string (`fetchedAtText`). Reason: so that the display part can be tested only with the data we pass.
+3. The display-only parts (`ArticleCard`, `ArticleHeader`, `ArticleListView`, `ArticleSummaryView`, `ArticleSourceView`) import only the types (`Article`, `ArticleDetail`) from `lib`, and do not call functions. `lib` formats the time (`formatFetchedAt`) when it reads the response, and the parts only show the formatted string (`fetchedAtText`). Reason: so that the display part can be tested only with the data we pass.
 4. `app` does not fetch or shape data. Reason: not to mix assembling the screen with handling the data.
 5. The API URL is taken only through `getApiBaseUrl`, and is not written in the code (see "Things forbidden to hard-code" in `2system-design.md`). Reason: it changes in each environment.
 6. We find violations with tests. For example, we write a test that checks the imports of `lib`. Reason: not to depend only on people's attention.
@@ -446,8 +450,12 @@ frontend/app/page.tsx
   Home                  Shows the heading (SiteHeading) and places ArticleList. Shows "Loading" while fetching
 
 frontend/app/articles/[id]/page.tsx
+  ArticleSummaryPage    Shows the heading (SiteHeading) and places ArticleSummaryLoader. It does not use Suspense. It has `export const instant = false` (the reason is the same as ArticleSourcePage)
+  generateMetadata      Makes the title of the browser tab "article name - 海外ニュース要約". It gets the title from getArticleSummaryTitle
+
+frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage     Shows the heading (SiteHeading) and places ArticleSourceLoader. It does not use Suspense (Reason: while loading, we show it on the button of the list, so the page needs no loading frame. Chapter 3 of 6screen-design.md). It has `export const instant = false` (Reason: a page that waits for fetching without Suspense is stopped by the build check of Cache Components. The Next.js docs `instant.md`)
-  generateMetadata      Makes the title of the browser tab "article name - 海外ニュース要約" (a function that Next.js calls). It gets the title from getArticleSourceTitle (Reason: app does not call lib. Rule 4 of the dependency rules)
+  generateMetadata      Makes the title of the browser tab "article name(元ソース) - 海外ニュース要約" (元ソース means original source) (a function that Next.js calls). It gets the title from getArticleSourceTitle (Reason: app does not call lib. Rule 4 of the dependency rules)
 
 frontend/app/articles/[id]/not-found.tsx
   ArticleNotFound       Shows "記事が見つかりません。記事は、要約から48時間たつと削除されます。" (Article not found. An article is deleted 48 hours after its summary.) and "トップページに戻る" (Back to top page)
@@ -457,16 +465,22 @@ frontend/components/ArticleList.tsx
   ArticleListView       Makes a list from an array of articles. Shows a guide message for 0 articles. It does not fetch
 
 frontend/components/ArticleCard.tsx
-  ArticleCard           Shows one article (ArticleHeader, summarizedBody, and SourceLink)
+  ArticleCard           Shows one article in the list (ArticleHeader with ArticleTitleLink inside, and one line of summarizedBody)
+
+frontend/components/ArticleTitleLink.tsx
+  ArticleTitleLink      Shows a title in the list as a link to the summary page (`/articles/{id}`). While the page is moving, it shows "Loading..." after the title
 
 frontend/components/LinkButton.tsx
   LinkButton            A link that looks like a button. It shows the given link target and content as a link
 
 frontend/components/SourceLink.tsx
-  SourceLink            The "View original source" link (`/articles/{id}`). While the page is moving, it shows "Loading...". It shows the link with LinkButton
+  SourceLink            The "View original source" link (`/articles/{id}/source`). While the page is moving, it shows "Loading...". It shows the link with LinkButton
 
 frontend/components/BackToTopLink.tsx
   BackToTopLink         The "Back to top page" link (`/`). It shows the link with LinkButton
+
+frontend/components/BackToSummaryLink.tsx
+  BackToSummaryLink     The "Back to summary" link (`/articles/{id}`). It shows the link with LinkButton
 
 frontend/components/SiteHeading.tsx
   SiteHeading           Shows the heading "海外ニュース要約" as a link to `/`
@@ -477,10 +491,15 @@ frontend/components/StatusMessage.tsx
 frontend/components/ArticleHeader.tsx
   ArticleHeader         One line of title and fetch time (the formatted fetchedAtText in a time tag). It does not format
 
+frontend/components/ArticleSummaryLoader.tsx
+  ArticleSummaryLoader  Gets one article from lib and passes it to ArticleSummaryView. Calls notFound() if not found, and shows an error message if fetching fails
+  ArticleSummaryView    Shows one summary (ArticleHeader, the full summarizedBody, and a row of buttons with BackToTopLink on the left and SourceLink on the right). It does not fetch
+  getArticleSummaryTitle Gets one article from lib and makes the string for the title of the tab
+
 frontend/components/ArticleSourceLoader.tsx
-  ArticleSourceLoader   Gets the original source from lib and passes it to ArticleSourceView. Calls notFound() if not found, and shows an error message if fetching fails
-  ArticleSourceView     Shows one original source (ArticleHeader, fetchedBody, and the "Back to top page" link). It does not fetch
-  getArticleSourceTitle Gets the original source from lib and makes the string for the title of the tab
+  ArticleSourceLoader   Gets one article from lib and passes it to ArticleSourceView. Calls notFound() if not found, and shows an error message if fetching fails
+  ArticleSourceView     Shows one original source (ArticleHeader, fetchedBody, and BackToSummaryLink). It does not fetch
+  getArticleSourceTitle Gets one article from lib and makes the string for the title of the tab
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         Returns the address. The environment variable API_BASE_URL, or the default value if it is not set
@@ -488,23 +507,29 @@ frontend/lib/articles.ts
   parseArticles         Makes an array of articles from the response (adds the result of formatFetchedAt to each article as fetchedAtText). An exception if even one item is invalid
   isArticle             Checks that one item has all four fields as non-empty strings, and that fetchedAt can be read as a date and time
   formatFetchedAt       Turns fetchedAt into a string of Japan time like "2026/12/28 17:00"
-  fetchArticleSource    Calls GET /articles/{id} of the backend. Only communication
-  parseArticleSource    Makes one original source from the response (adds fetchedAtText). An exception if invalid
-  isArticleSource       Checks that the response has all four fields as non-empty strings, and that fetchedAt can be read as a date and time
-  isValidDateText       Checks that a string can be read as a date and time. Used by both isArticle and isArticleSource (Reason: not to write the same check in two places)
+  fetchArticleDetail    Calls GET /articles/{id} of the backend. Only communication
+  parseArticleDetail    Makes one article from the response (adds fetchedAtText). An exception if invalid
+  isArticleDetail       Checks that the response has all five fields as non-empty strings, and that fetchedAt can be read as a date and time
+  isValidDateText       Checks that a string can be read as a date and time. Used by both isArticle and isArticleDetail (Reason: not to write the same check in two places)
 ```
 
 The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
 
 ## 4. Input and output (types) of the functions
 
-We write them to match the type in the code (`Article` in `lib/articles.ts`). For the API agreement (URL, success and failure responses), see "Article list API" and "Single article API" in `2system-design.md`. `fetchArticles`, `parseArticles`, `fetchArticleSource`, and `parseArticleSource` here follow that agreement. Reason: so that they do not differ from the backend.
+We write them to match the type in the code (`Article` in `lib/articles.ts`). For the API agreement (URL, success and failure responses), see "Article list API" and "Single article API" in `2system-design.md`. `fetchArticles`, `parseArticles`, `fetchArticleDetail`, and `parseArticleDetail` here follow that agreement. Reason: so that they do not differ from the backend.
 
 ```
 frontend/app/page.tsx
   Home()                      () -> JSX.Element
 
 frontend/app/articles/[id]/page.tsx
+  ArticleSummaryPage(props)   ({ params: Promise<{ id: string }> }) -> Promise<JSX.Element>
+                              Takes id from params and passes it to ArticleSummaryLoader. It is not wrapped in Suspense
+  generateMetadata(props)     ({ params: Promise<{ id: string }> }) -> Promise<Metadata>
+                              Puts the result of getArticleSummaryTitle(id) in title
+
+frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage(props)    ({ params: Promise<{ id: string }> }) -> Promise<JSX.Element>
                               Takes id from params and passes it to ArticleSourceLoader. It is not wrapped in Suspense
   generateMetadata(props)     ({ params: Promise<{ id: string }> }) -> Promise<Metadata>
@@ -522,7 +547,11 @@ frontend/components/ArticleList.tsx
 
 frontend/components/ArticleCard.tsx
   ArticleCard(props)          ({ article: Article }) -> JSX.Element
-                              "View original source" uses SourceLink
+                              The title uses ArticleTitleLink. The summary shows only one line, and the rest becomes "…" (ArticleCard.module.css). It has no button
+
+frontend/components/ArticleTitleLink.tsx
+  ArticleTitleLink(props)     ({ id: string, title: string }) -> JSX.Element
+                              Shows title as a link to `/articles/{id}`. While the page is moving (useLinkStatus is pending), it adds "Loading..." after title (title does not disappear)
 
 frontend/components/LinkButton.tsx
   LinkButton(props)           ({ href: string, children: ReactNode }) -> JSX.Element
@@ -538,23 +567,36 @@ frontend/components/StatusMessage.tsx
 
 frontend/components/SourceLink.tsx
   SourceLink(props)           ({ id: string }) -> JSX.Element
-                              Shows a link to `/articles/{id}` with LinkButton. While the page is moving (useLinkStatus is pending), it changes the text to "Loading..."
+                              Shows a link to `/articles/{id}/source` with LinkButton. While the page is moving (useLinkStatus is pending), it changes the text to "Loading..."
+
+frontend/components/BackToSummaryLink.tsx
+  BackToSummaryLink(props)    ({ id: string }) -> JSX.Element
+                              Shows a link to `/articles/{id}` with LinkButton, with the text "要約に戻る" (Back to summary)
 
 frontend/components/ArticleHeader.tsx
-  ArticleHeader(props)        ({ title: string, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
-                              fetchedAt is used for datetime of the time tag, and fetchedAtText is used for display
+  ArticleHeader(props)        ({ title: ReactNode, fetchedAt: string, fetchedAtText: string }) -> JSX.Element
+                              It puts title inside h2 as it is (ArticleTitleLink in the list, and text on the summary and original-source pages. Reason: to make only the list a link, while keeping the look of the title and the order with the date and time in one place). fetchedAt is used for datetime of the time tag, and fetchedAtText is used for display
+
+frontend/components/ArticleSummaryLoader.tsx
+  ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
+                              The same as ArticleSourceLoader. notFound() for null, and an element with an error message for any other exception
+  ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
+                              Shows the full summarizedBody, and a row of buttons with BackToTopLink on the left and SourceLink on the right
+  getArticleSummaryTitle(id)  (id: string) -> Promise<string>
+                              On success, "article name - 海外ニュース要約". For null, "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約"
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
-                              If fetchArticleSource returns null, it calls notFound() (Next.js throws a special exception, and ArticleNotFound is shown. The HTTP status stays 200, and noindex is added). On any other exception, it does not throw. It returns an element with an error message (details are not shown on the screen; they go to the log)
-  ArticleSourceView(props)    ({ source: ArticleSource }) -> JSX.Element
+                              If fetchArticleDetail returns null, it calls notFound() (Next.js throws a special exception, and ArticleNotFound is shown. The HTTP status stays 200, and noindex is added). On any other exception, it does not throw. It returns an element with an error message (details are not shown on the screen; they go to the log)
+  ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
+                              Shows fetchedBody and BackToSummaryLink
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
-                              On success, "article name - 海外ニュース要約". For null (not found), "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約" (it does not throw, and writes to the log. Reason: so that the title of the tab does not make the whole page an error)
+                              On success, "article name(元ソース) - 海外ニュース要約". For null (not found), "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約" (it does not throw, and writes to the log. Reason: so that the title of the tab does not make the whole page an error)
                               It gets the same article as the page itself, but Next.js merges the same fetch in the same request, so the communication with the backend is done once (Memoization in the Next.js docs `glossary.md`. It applies to a GET with the same URL and the same options)
 ---------------------------------------
 frontend/lib/articles.ts
   type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
-  type ArticleSource          { id: string, title: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
+  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
                               fetchedAt is the ISO 8601 string the API returned. fetchedAtText is for display in Japan time, added by lib (the API does not return it)
 
   getApiBaseUrl()             () -> string
@@ -565,14 +607,14 @@ frontend/lib/articles.ts
   isArticle(item)             (item: unknown) -> item is Article
                               true if all four fields are non-empty strings and fetchedAt can be read as a date and time
   formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
-                              Makes "yyyy/MM/dd HH:mm" in Japan time (Asia/Tokyo). An exception if it cannot be read as a date and time (it is already checked by isArticle and isArticleSource, so this normally does not happen). Only parseArticles and parseArticleSource call it (the parts do not)
-  fetchArticleSource(baseUrl, id)
-                              (baseUrl: string, id: string) -> Promise<ArticleSource | null>
+                              Makes "yyyy/MM/dd HH:mm" in Japan time (Asia/Tokyo). An exception if it cannot be read as a date and time (it is already checked by isArticle and isArticleDetail, so this normally does not happen). Only parseArticles and parseArticleDetail call it (the parts do not)
+  fetchArticleDetail(baseUrl, id)
+                              (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               null for 404 (Reason: a deleted article is a normal event, not a problem). An exception for anything other than 404 and 2xx. id is encoded before it goes into the URL (Reason: so that symbols in the id do not make a different URL)
-  parseArticleSource(data)    (data: unknown) -> ArticleSource
+  parseArticleDetail(data)    (data: unknown) -> ArticleDetail
                               An exception if invalid. Adds fetchedAtText
-  isArticleSource(item)       (item: unknown) -> item is ArticleSource
-                              true if all four fields are non-empty strings and fetchedAt can be read as a date and time
+  isArticleDetail(item)       (item: unknown) -> item is ArticleDetail
+                              true if all five fields are non-empty strings and fetchedAt can be read as a date and time
   isValidDateText(text)       (text: string) -> boolean
                               true if it can be read as a date and time
 ```
@@ -586,7 +628,7 @@ We make each function in this order: "write a test (it fails) → make it pass w
 Rules for tests:
 - Write both success cases and failure cases (`CLAUDE.md`).
 - Tests do not call the real backend. We replace `fetch` with a fake. Reason: tests can run even when the backend is not running, and the result is the same every time.
-- Tests of display parts get fake `Article` and `ArticleSource` objects. Reason: to check only the display (rule 3 of the dependency rules).
+- Tests of display parts get fake `Article` and `ArticleDetail` objects. Reason: to check only the display (rule 3 of the dependency rules).
 
 Order:
 | # | Target | Tests to write first (success / failure) |
@@ -595,10 +637,10 @@ Order:
 | 2 | `lib`: `formatFetchedAt` | A UTC date and time becomes "yyyy/MM/dd HH:mm" in Japan time (including a case that crosses the date) / an exception if it is not a date and time |
 | 3 | `lib`: `isArticle`, `parseArticles` | If the four fields are there, an array with `fetchedAtText` / an exception if a field is empty, a type is wrong, it is not an array, or the date and time cannot be read |
 | 4 | `lib`: `fetchArticles`, `getApiBaseUrl` | An array of articles for 200 / an exception for anything other than 2xx. The value of the environment variable if it is set, the default value if not |
-| 5 | `lib`: `isArticleSource`, `parseArticleSource` | If the four fields are there, the result has `fetchedAtText` / an exception if a field is empty, a type is wrong, or the date and time cannot be read |
-| 6 | `lib`: `fetchArticleSource` | The original source for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
-| 7 | `components`: `ArticleHeader`, `LinkButton`, `SourceLink`, `BackToTopLink`, `ArticleCard` | The title, the date and time, the summary, and the link target of "View original source" (`/articles/{id}`) are shown / the date and time is shown even for a long title. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. SiteHeading has the link "海外ニュース要約" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
+| 5 | `lib`: `isArticleDetail`, `parseArticleDetail` | If the five fields are there, the result has `fetchedAtText` / an exception if a field is empty, a type is wrong, or the date and time cannot be read |
+| 6 | `lib`: `fetchArticleDetail` | One article for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
+| 7 | `components`: `ArticleHeader`, `LinkButton`, `ArticleTitleLink`, `SourceLink`, `BackToTopLink`, `BackToSummaryLink`, `ArticleCard` | ArticleCard: the link target of the title is `/articles/{id}`, the date and time and the summary are shown, and there is no button / the date and time is shown even for a long title. ArticleHeader shows the title inside h2, for both text and a link. ArticleTitleLink shows both the title and "Loading..." while moving, and only the title otherwise. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink: the link target is `/articles/{id}/source`, and it shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. BackToSummaryLink shows "Back to summary", and the link target is `/articles/{id}`. SiteHeading has the link "海外ニュース要約" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
 | 8 | `components`: `ArticleListView`, `ArticleList` | Articles are listed / a guide message for 0 articles (StatusMessage, no role). If fetching fails, an error message (StatusMessage, `role="alert"`) without details |
-| 9 | `components`: `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | The title, the date and time, the English body (`lang="en"`), and "Back to top page" are shown. The title of the tab is "article name - 海外ニュース要約" / `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
-| 10 | `app`: `Home`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the original source) are placed. The link inside the heading goes to `/` (on all three screens). The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page". The title of `generateMetadata` is the result of getArticleSourceTitle / `Home` shows "Loading" while fetching. `ArticleSourcePage` is not wrapped in Suspense. The guide message of `ArticleNotFound` does not get the look of "0 articles" and errors (StatusMessage) |
+| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, the full summary, "Back to top page", and "View original source" are shown in this order. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
+| 10 | `app`: `Home`, `ArticleSummaryPage`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the summary, or the original source) are placed. The link inside the heading goes to `/` (on all four screens). The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page". The title of `generateMetadata` is the result of getArticleSummaryTitle (getArticleSourceTitle for the original source) / `Home` shows "Loading" while fetching. `ArticleSummaryPage` and `ArticleSourcePage` are not wrapped in Suspense. The guide message of `ArticleNotFound` does not get the look of "0 articles" and errors (StatusMessage) |
 | 11 | Dependency rules | `lib` does not import React or Next.js / the display-only parts do not import functions of `lib` |

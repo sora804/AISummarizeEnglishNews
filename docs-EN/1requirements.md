@@ -50,8 +50,9 @@ The screen is simple. The goal of this app is to reduce the effort of reading lo
 
 | Screen | What the user can do | Login |
 |---|---|---|
-| Article list | Read the Japanese summaries, newest first. Also see the time each article was fetched | Not needed |
-| Original source | Move from the list and read the fetched English body. Reason: so that the user can compare the summary with the original text | Not needed |
+| Article list | See the title, the fetch time, and the first line of the Japanese summary, newest first | Not needed |
+| Summary | Move from a title in the list and read the full Japanese summary. Reason: so that the user can look over many articles in the list, and open only the ones they want to read | Not needed |
+| Original source | Move from the summary and read the fetched English body. Reason: so that the user can compare the summary with the original text | Not needed |
 
 #### Ideas for the future
 
@@ -67,8 +68,9 @@ We do not build login now (see `2system-design.md` for the reason). So we do not
 - One purpose per screen. Reason: to keep it simple.
 - The list shows the summary first. Reason: to remove the effort of reading long articles.
 - Anyone can view the list. Reason: the answer to "who can view" is "anyone".
-- Anyone can also view the original source. Reason: the same as the list, the answer is "anyone".
-- The original source is a separate screen that the user moves to from the list. Reason: the list shows the summary first, so we do not mix the long English body into the same screen.
+- Anyone can also view the summary and the original source. Reason: the same as the list, the answer is "anyone".
+- The list shows only one line of the summary, and the summary screen shows the full text. Reason: so that the user can look over many articles in the list.
+- The original source is a separate screen that the user moves to from the summary. Reason: we show the summary first, so we do not mix the long English body into the same screen.
 - The original source screen shows the full fetched English body (checked; no problem).
 - The detailed screen design is in `6screen-design.md`.
 
