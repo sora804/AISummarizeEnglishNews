@@ -1,14 +1,23 @@
-/* 要約の全文。改行を残し、長い単語やURLでもはみ出さないよう折り返す(6screen-design.md の5章) */
+/* 要約のページの記事。17pxの文字で1行約40字にする。左寄せで h1 と左端をそろえる(6screen-design.md の4章) */
+.article {
+  max-width: 680px;
+}
+
+/* 要約の全文。長い単語やURLでもはみ出さないよう折り返す(6screen-design.md の5章) */
 .body {
-  margin-top: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
+  font-size: 1.0625rem;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 
-/* 左に「トップページに戻る」、右に「元ソースを見る」。狭い幅でも1行に並べる */
+/* 段落の間は1行分あける(6screen-design.md の4章) */
+.body p + p {
+  margin-top: 1em;
+}
+
+/* 左に「トップページに戻る」、右に「元ソースを見る」。段落の間より広くし、次の段落に見えないようにする */
 .actions {
-  margin-top: 16px;
+  margin-top: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;

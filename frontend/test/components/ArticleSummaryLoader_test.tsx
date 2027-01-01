@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 
 import { ArticleSummaryLoader, ArticleSummaryView, getArticleSummaryTitle } from "@/components/ArticleSummaryLoader";
 import { ERROR_MESSAGE } from "@/components/ArticleList";
-import { API_DETAIL, FETCHED_AT_TEXT, DETAIL } from "./fixtures";
+import { API_DETAIL, FETCHED_AT_TEXT, DETAIL, MULTI_PARAGRAPH_DETAIL } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -32,6 +32,37 @@ describe("ArticleSummaryView_test", () => {
     expect(screen.queryByText("English body")).toBeNull();
   });
 
+  it("要約は、段落ごとに別の p で出る(成功)", () => {
+    render(<ArticleSummaryView detail={MULTI_PARAGRAPH_DETAIL} />);
+
+    const first = screen.getByText("段落1");
+    const second = screen.getByText("段落2");
+    expect(first.tagName).toBe("P");
+    expect(second.tagName).toBe("P");
+    expect(first).not.toBe(second);
+  });
+
+  it("題名・日時・区切り線・要約・ボタンの順で並ぶ(成功)", () => {
+    render(<ArticleSummaryView detail={MULTI_PARAGRAPH_DETAIL} />);
+
+    const order = [
+      screen.getByRole("heading", { name: "題名1" }),
+      screen.getByText(FETCHED_AT_TEXT),
+      screen.getByRole("separator"),
+      screen.getByText("段落1"),
+      screen.getByText("段落2"),
+      screen.getByRole("link", { name: "トップページに戻る" }),
+    ];
+    order.slice(1).forEach((element, index) => {
+      expect(order[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  it("要約の改行を、段落の中の文字として残さない(失敗)", () => {
+    render(<ArticleSummaryView detail={MULTI_PARAGRAPH_DETAIL} />);
+    expect(screen.queryByText((_content, element) => element?.textContent === "段落1\n\n段落2")).toBeNull();
+  });
+
   it("「トップページに戻る」(左)、「元ソースを見る」(右)の順で並ぶ(成功)", () => {
     render(<ArticleSummaryView detail={DETAIL} />);
 
@@ -47,6 +78,14 @@ describe("ArticleSummaryLoader_test", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
     render(await ArticleSummaryLoader({ id: "a1" }));
     expect(screen.getByText("要約1の全文")).toBeTruthy();
+  });
+
+  it("取得した要約に改行があれば、段落に分けて表示する(成功)", async () => {
+    const apiDetail = { ...API_DETAIL, summarizedBody: "段落1\n\n段落2" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => apiDetail }));
+    render(await ArticleSummaryLoader({ id: "a1" }));
+    expect(screen.getByText("段落1").tagName).toBe("P");
+    expect(screen.getByText("段落2").tagName).toBe("P");
   });
 
   it("404なら notFound() を呼ぶ(失敗)", async () => {

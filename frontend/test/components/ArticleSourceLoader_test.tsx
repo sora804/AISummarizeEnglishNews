@@ -33,6 +33,16 @@ describe("ArticleSourceView_test", () => {
     expect(screen.getByRole("link", { name: "要約に戻る" }).getAttribute("href")).toBe("/articles/a1");
   });
 
+  it("日時と英語の本文の間に、区切り線を出す(成功)", () => {
+    render(<ArticleSourceView detail={DETAIL} />);
+
+    const separator = screen.getByRole("separator");
+    const time = screen.getByText(FETCHED_AT_TEXT);
+    const body = screen.getByText("English body");
+    expect(time.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(separator.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("要約は出さず、「トップページに戻る」も出さない(取り違えの防止)", () => {
     render(<ArticleSourceView detail={DETAIL} />);
     expect(screen.queryByText("要約1の全文")).toBeNull();

@@ -6,7 +6,7 @@
 }
 
 .body {
-  margin-top: 12px;
+  /* 上の間隔は区切り線(hr)が持つ */
   /* 英語は1行45〜75文字が読みやすいため、本文だけ幅を絞る */
   max-width: 65ch;
   line-height: 1.7;

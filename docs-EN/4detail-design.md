@@ -493,12 +493,12 @@ frontend/components/ArticleHeader.tsx
 
 frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader  Gets one article from lib and passes it to ArticleSummaryView. Calls notFound() if not found, and shows an error message if fetching fails
-  ArticleSummaryView    Shows one summary (ArticleHeader, the full summarizedBody, and a row of buttons with BackToTopLink on the left and SourceLink on the right). It does not fetch
+  ArticleSummaryView    Shows one summary (ArticleHeader, a divider line, summarizedParagraphs as one p per paragraph, and a row of buttons with BackToTopLink on the left and SourceLink on the right). It does not fetch
   getArticleSummaryTitle Gets one article from lib and makes the string for the title of the tab
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   Gets one article from lib and passes it to ArticleSourceView. Calls notFound() if not found, and shows an error message if fetching fails
-  ArticleSourceView     Shows one original source (ArticleHeader, fetchedBody, and BackToSummaryLink). It does not fetch
+  ArticleSourceView     Shows one original source (ArticleHeader, a divider line, fetchedBody, and BackToSummaryLink). It does not fetch
   getArticleSourceTitle Gets one article from lib and makes the string for the title of the tab
 ---------------------------------------
 frontend/lib/articles.ts
@@ -511,6 +511,7 @@ frontend/lib/articles.ts
   parseArticleDetail    Makes one article from the response (adds fetchedAtText). An exception if invalid
   isArticleDetail       Checks that the response has all five fields as non-empty strings, and that fetchedAt can be read as a date and time
   isValidDateText       Checks that a string can be read as a date and time. Used by both isArticle and isArticleDetail (Reason: not to write the same check in two places)
+  splitParagraphs       Splits the summary string into an array of paragraphs at line breaks
 ```
 
 The reason for separating `ArticleList` and `ArticleListView`: to separate fetching (communication) from display, so that we can test the display alone with fake articles.
@@ -581,7 +582,7 @@ frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
                               The same as ArticleSourceLoader. notFound() for null, and an element with an error message for any other exception
   ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
-                              Shows the full summarizedBody, and a row of buttons with BackToTopLink on the left and SourceLink on the right
+                              Under ArticleHeader, shows a divider line, each item of summarizedParagraphs in its own p, and a row of buttons with BackToTopLink on the left and SourceLink on the right. lib does the splitting (Reason: like formatFetchedAt, the parts do not format data)
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
                               On success, "article name - 海外ニュース要約". For null, "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約"
 
@@ -589,15 +590,15 @@ frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
                               If fetchArticleDetail returns null, it calls notFound() (Next.js throws a special exception, and ArticleNotFound is shown. The HTTP status stays 200, and noindex is added). On any other exception, it does not throw. It returns an element with an error message (details are not shown on the screen; they go to the log)
   ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
-                              Shows fetchedBody and BackToSummaryLink
+                              Under ArticleHeader, shows a divider line, fetchedBody, and BackToSummaryLink
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
                               On success, "article name(元ソース) - 海外ニュース要約". For null (not found), "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約" (it does not throw, and writes to the log. Reason: so that the title of the tab does not make the whole page an error)
                               It gets the same article as the page itself, but Next.js merges the same fetch in the same request, so the communication with the backend is done once (Memoization in the Next.js docs `glossary.md`. It applies to a GET with the same URL and the same options)
 ---------------------------------------
 frontend/lib/articles.ts
   type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
-  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
-                              fetchedAt is the ISO 8601 string the API returned. fetchedAtText is for display in Japan time, added by lib (the API does not return it)
+  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string, summarizedParagraphs: string[] }
+                              fetchedAt is the ISO 8601 string the API returned. fetchedAtText is for display in Japan time, added by lib (the API does not return it). summarizedParagraphs is for display, made by lib from summarizedBody with splitParagraphs (the API does not return it)
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -612,11 +613,13 @@ frontend/lib/articles.ts
                               (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               null for 404 (Reason: a deleted article is a normal event, not a problem). An exception for anything other than 404 and 2xx. id is encoded before it goes into the URL (Reason: so that symbols in the id do not make a different URL)
   parseArticleDetail(data)    (data: unknown) -> ArticleDetail
-                              An exception if invalid. Adds fetchedAtText
+                              An exception if invalid. Adds fetchedAtText and summarizedParagraphs. An exception if there are 0 paragraphs (the summary has only spaces and line breaks) (Reason: if we show an empty summary, no one notices that it is missing. It is shown the same as fetching failed)
   isArticleDetail(item)       (item: unknown) -> item is ArticleDetail
                               true if all five fields are non-empty strings and fetchedAt can be read as a date and time
   isValidDateText(text)       (text: string) -> boolean
                               true if it can be read as a date and time
+  splitParagraphs(text)       (text: string) -> string[]
+                              Splits at one or more line breaks in a row (\n, \r\n), removes spaces at the start and end of each paragraph, and drops empty paragraphs. An array of one item if there is no line break. An empty array if there are only spaces
 ```
 
 Why we use `unknown`: we do not know what an API response contains until we run the program. We check it with `isArticle` and `parseArticles` before we treat it as `Article`.
@@ -637,10 +640,10 @@ Order:
 | 2 | `lib`: `formatFetchedAt` | A UTC date and time becomes "yyyy/MM/dd HH:mm" in Japan time (including a case that crosses the date) / an exception if it is not a date and time |
 | 3 | `lib`: `isArticle`, `parseArticles` | If the four fields are there, an array with `fetchedAtText` / an exception if a field is empty, a type is wrong, it is not an array, or the date and time cannot be read |
 | 4 | `lib`: `fetchArticles`, `getApiBaseUrl` | An array of articles for 200 / an exception for anything other than 2xx. The value of the environment variable if it is set, the default value if not |
-| 5 | `lib`: `isArticleDetail`, `parseArticleDetail` | If the five fields are there, the result has `fetchedAtText` / an exception if a field is empty, a type is wrong, or the date and time cannot be read |
+| 5 | `lib`: `isArticleDetail`, `parseArticleDetail`, `splitParagraphs` | If the five fields are there, the result has `fetchedAtText` and `summarizedParagraphs`. splitParagraphs splits at line breaks (one, two or more, and `\r\n`), removes spaces at the start and end, and returns one item if there is no line break / an exception if a field is empty, a type is wrong, the date and time cannot be read, or the summary has only spaces and line breaks. splitParagraphs returns an empty array for only spaces |
 | 6 | `lib`: `fetchArticleDetail` | One article for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
 | 7 | `components`: `ArticleHeader`, `LinkButton`, `ArticleTitleLink`, `SourceLink`, `BackToTopLink`, `BackToSummaryLink`, `ArticleCard` | ArticleCard: the link target of the title is `/articles/{id}`, the date and time and the summary are shown, and there is no button / the date and time is shown even for a long title. ArticleHeader shows the title inside h2, for both text and a link. ArticleTitleLink shows both the title and "Loading..." while moving, and only the title otherwise. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink: the link target is `/articles/{id}/source`, and it shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. BackToSummaryLink shows "Back to summary", and the link target is `/articles/{id}`. SiteHeading has the link "海外ニュース要約" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
 | 8 | `components`: `ArticleListView`, `ArticleList` | Articles are listed / a guide message for 0 articles (StatusMessage, no role). If fetching fails, an error message (StatusMessage, `role="alert"`) without details |
-| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, the full summary, "Back to top page", and "View original source" are shown in this order. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
+| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, a divider line, the paragraphs of the summary (one p per paragraph), "Back to top page", and "View original source" are shown in this order. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, a divider line, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
 | 10 | `app`: `Home`, `ArticleSummaryPage`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the summary, or the original source) are placed. The link inside the heading goes to `/` (on all four screens). The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page". The title of `generateMetadata` is the result of getArticleSummaryTitle (getArticleSourceTitle for the original source) / `Home` shows "Loading" while fetching. `ArticleSummaryPage` and `ArticleSourcePage` are not wrapped in Suspense. The guide message of `ArticleNotFound` does not get the look of "0 articles" and errors (StatusMessage) |
 | 11 | Dependency rules | `lib` does not import React or Next.js / the display-only parts do not import functions of `lib` |

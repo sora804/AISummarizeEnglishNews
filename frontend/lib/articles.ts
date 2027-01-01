@@ -7,7 +7,7 @@ export type Article = {
   fetchedAtText: string;
 };
 
-// 記事1件APIの応答(2system-design.md の「記事1件API」の5項目)。fetchedAtText は lib が付ける表示用の日時
+// 記事1件APIの応答(2system-design.md の「記事1件API」の5項目)。fetchedAtText と summarizedParagraphs は lib が付ける表示用
 export type ArticleDetail = {
   id: string;
   title: string;
@@ -15,6 +15,7 @@ export type ArticleDetail = {
   fetchedBody: string;
   fetchedAt: string;
   fetchedAtText: string;
+  summarizedParagraphs: string[];
 };
 
 // 接続先の既定値(ローカル開発用)。Docker では環境変数 API_BASE_URL で上書きする
@@ -136,6 +137,19 @@ export function isValidDateText(text: string): boolean {
 }
 
 /**
+ * 要約の文字列を、改行で段落の配列に分ける
+ * @param text: 要約の文字列
+ * @return 段落の配列。空白だけなら空の配列
+ */
+export function splitParagraphs(text: string): string[] {
+  // 改行が1つでも2つ以上でも同じ段落になるよう、続く改行をまとめて区切り、空の段落は捨てる
+  return text
+    .split(/(?:\r?\n)+/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "");
+}
+
+/**
  * 取得日時を、日本時間の「yyyy/MM/dd HH:mm」の文字列にする
  * @param fetchedAt: APIが返したISO 8601の日時
  * @return 表示用の日時。日時として読めなければ例外
@@ -161,7 +175,7 @@ export function isArticleDetail(item: unknown): item is ArticleDetail {
 }
 
 /**
- * APIの応答を記事1件に変換する(fetchedAtText を付ける)
+ * APIの応答を記事1件に変換する(fetchedAtText と summarizedParagraphs を付ける)
  * @param data: APIから受け取ったJSON(型は未検証)
  * @return 記事1件。不正なら例外
  */
@@ -169,9 +183,21 @@ export function parseArticleDetail(data: unknown): ArticleDetail {
   // 検証: 5項目が揃い、日時が読めるものだけ通す
   if (!isArticleDetail(data)) throw new Error("空または不正な項目を含む元ソースです");
 
-  // 整形: 表示用の日本時間の日時を付ける
+  // 検証: 段落が0個だと空の要約になり、欠けに気づけないため例外にする
   const { id, title, summarizedBody, fetchedBody, fetchedAt } = data;
-  return { id, title, summarizedBody, fetchedBody, fetchedAt, fetchedAtText: formatFetchedAt(fetchedAt) };
+  const summarizedParagraphs = splitParagraphs(summarizedBody);
+  if (summarizedParagraphs.length === 0) throw new Error("要約に段落がありません");
+
+  // 整形: 表示用の日本時間の日時と、段落に分けた要約を付ける
+  return {
+    id,
+    title,
+    summarizedBody,
+    fetchedBody,
+    fetchedAt,
+    fetchedAtText: formatFetchedAt(fetchedAt),
+    summarizedParagraphs,
+  };
 }
 
 /**

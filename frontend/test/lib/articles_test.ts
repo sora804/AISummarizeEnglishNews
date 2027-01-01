@@ -11,6 +11,7 @@ import {
   isValidDateText,
   parseArticles,
   parseArticleDetail,
+  splitParagraphs,
 } from "@/lib/articles";
 
 // APIが返す形(fetchedAtText は無い)と、lib が付ける表示用の日時
@@ -146,16 +147,47 @@ describe("isArticleDetail_test", () => {
 });
 
 describe("parseArticleDetail_test", () => {
-  it("正しい応答は fetchedAtText を付けて返す(成功)", () => {
-    expect(parseArticleDetail(API_DETAIL)).toEqual({ ...API_DETAIL, fetchedAtText: FETCHED_AT_TEXT });
+  it("正しい応答は fetchedAtText と summarizedParagraphs を付けて返す(成功)", () => {
+    expect(parseArticleDetail(API_DETAIL)).toEqual({
+      ...API_DETAIL,
+      fetchedAtText: FETCHED_AT_TEXT,
+      summarizedParagraphs: ["要約"],
+    });
+  });
+
+  it("改行のある要約は、段落に分けて返す(成功)", () => {
+    const detail = parseArticleDetail({ ...API_DETAIL, summarizedBody: "段落1\n\n段落2" });
+    expect(detail.summarizedParagraphs).toEqual(["段落1", "段落2"]);
+    expect(detail.summarizedBody).toBe("段落1\n\n段落2");
   });
 
   it.each([
     ["配列", [API_DETAIL]],
     ["項目が欠けている", { id: "a1" }],
     ["日時が読めない", { ...API_DETAIL, fetchedAt: "x" }],
+    ["要約が空白と改行だけ", { ...API_DETAIL, summarizedBody: " \n\n " }],
   ])("不正なら例外: %s(失敗)", (_name, value) => {
     expect(() => parseArticleDetail(value)).toThrow();
+  });
+});
+
+describe("splitParagraphs_test", () => {
+  it.each([
+    ["改行1つで分ける", "段落1\n段落2", ["段落1", "段落2"]],
+    ["改行2つ以上でも、空の段落は作らない", "段落1\n\n\n段落2", ["段落1", "段落2"]],
+    ["\\r\\n でも分ける", "段落1\r\n\r\n段落2", ["段落1", "段落2"]],
+    ["段落の前後の空白を除く", "  段落1  \n\n  段落2  ", ["段落1", "段落2"]],
+    ["末尾の改行は段落にしない", "段落1\n\n", ["段落1"]],
+    ["改行が無ければ1段落", "段落1", ["段落1"]],
+  ])("%s(成功)", (_name, text, expected) => {
+    expect(splitParagraphs(text)).toEqual(expected);
+  });
+
+  it.each([
+    ["空文字", ""],
+    ["空白と改行だけ", "  \n\n \r\n "],
+  ])("中身が無ければ空の配列: %s(失敗)", (_name, text) => {
+    expect(splitParagraphs(text)).toEqual([]);
   });
 });
 
@@ -164,7 +196,11 @@ describe("fetchArticleDetail_test", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchArticleDetail(BASE_URL, "a1")).resolves.toEqual({ ...API_DETAIL, fetchedAtText: FETCHED_AT_TEXT });
+    await expect(fetchArticleDetail(BASE_URL, "a1")).resolves.toEqual({
+      ...API_DETAIL,
+      fetchedAtText: FETCHED_AT_TEXT,
+      summarizedParagraphs: ["要約"],
+    });
     expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}${ARTICLES_PATH}/a1`);
   });
 

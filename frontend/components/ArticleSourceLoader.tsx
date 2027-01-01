@@ -13,7 +13,7 @@ import styles from "./ArticleSourceLoader.module.css";
 export const NOT_FOUND_TITLE = `記事が見つかりません - ${SITE_TITLE}`;
 
 /**
- * 元ソース1件の表示(題名・取得日時・英語の本文・「要約に戻る」)。取得はしない
+ * 元ソース1件の表示(題名・取得日時・区切り線・英語の本文・「要約に戻る」)。取得はしない
  * @param props.detail: 表示する記事1件
  * @return 元ソースの要素
  */
@@ -23,6 +23,7 @@ export function ArticleSourceView({ detail }: { detail: ArticleDetail }) {
     <section>
       <p className={styles.label}>元ソース</p>
       <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
+      <hr />
       <p lang="en" className={styles.body}>
         {detail.fetchedBody}
       </p>

@@ -480,12 +480,12 @@ frontend/components/ArticleHeader.tsx
 
 frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader  lib から記事1件を取り、ArticleSummaryView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
-  ArticleSummaryView    要約1件の表示（ArticleHeader、summarizedBody の全文、左に BackToTopLink・右に SourceLink のボタンの行）。取得はしない
+  ArticleSummaryView    要約1件の表示（ArticleHeader、区切り線、summarizedParagraphs を段落ごとの p、左に BackToTopLink・右に SourceLink のボタンの行）。取得はしない
   getArticleSummaryTitle lib から記事1件を取り、タブの題名の文字列を作る
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   lib から記事1件を取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
-  ArticleSourceView     元ソース1件の表示（ArticleHeader、fetchedBody、BackToSummaryLink）。取得はしない
+  ArticleSourceView     元ソース1件の表示（ArticleHeader、区切り線、fetchedBody、BackToSummaryLink）。取得はしない
   getArticleSourceTitle lib から記事1件を取り、タブの題名の文字列を作る
 ---------------------------------------
 frontend/lib/articles.ts
@@ -498,6 +498,7 @@ frontend/lib/articles.ts
   parseArticleDetail    応答を記事1件にする（fetchedAtText を付ける）。不正なら例外
   isArticleDetail       応答が、5項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
   isValidDateText       文字列が日時として読めるか調べる。isArticle と isArticleDetail で共通に使う（理由：同じ検査を2か所に書かないため）
+  splitParagraphs       要約の文字列を、改行で段落の配列に分ける
 ```
 
 ArticleList と ArticleListView を分ける理由: 取得（通信）と表示を分け、表示だけを、偽の記事でテストできるようにするため。
@@ -572,7 +573,7 @@ frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
                               ArticleSourceLoader と同じ。null なら notFound()、それ以外の例外ならエラー文の要素を返す
   ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
-                              summarizedBody の全文と、左に BackToTopLink・右に SourceLink のボタンの行を出す
+                              ArticleHeader の下に区切り線、summarizedParagraphs を1段落ずつ p で出し、左に BackToTopLink・右に SourceLink のボタンの行を出す。分けるのは lib（理由：formatFetchedAt と同じく、部品は整形しないため）
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
                               成功なら「記事名 - 海外ニュース要約」。null なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」
 
@@ -580,15 +581,15 @@ frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
                               fetchArticleDetail が null なら notFound() を呼ぶ（Next.js が特別な例外を投げ、ArticleNotFound が出る。HTTPステータスは200のままで、noindex が入る）。それ以外の例外のときは、例外を投げず、エラー文の要素を返す（詳細は画面に出さず、ログに残す）
   ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
-                              fetchedBody と BackToSummaryLink を出す
+                              ArticleHeader の下に区切り線、fetchedBody と BackToSummaryLink を出す
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
                               成功なら「記事名(元ソース) - 海外ニュース要約」。null（見つからない）なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」（例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため）
                               ページ本体と同じ記事を取るが、Next.js は同じリクエスト中の同じ fetch をまとめるので、backend への通信は1回で済む（Next.js の docs `glossary.md` の Memoization。同じURL・同じ options の GET が対象）
 ---------------------------------------
 frontend/lib/articles.ts
   type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
-  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
-                              fetchedAt は API が返したISO 8601の文字列。fetchedAtText は、lib が付ける日本時間の表示用（API は返さない）
+  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string, summarizedParagraphs: string[] }
+                              fetchedAt は API が返したISO 8601の文字列。fetchedAtText は、lib が付ける日本時間の表示用（API は返さない）。summarizedParagraphs は、lib が splitParagraphs で summarizedBody から作る表示用（API は返さない）
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -603,11 +604,13 @@ frontend/lib/articles.ts
                               (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               404 なら null（理由：削除済みの記事は、異常ではなく普通に起きるため）。404 と 2xx 以外は例外。id は URL に入れる前にエンコードする（理由：id に記号が混ざっても、別のURLにならないようにするため）
   parseArticleDetail(data)    (data: unknown) -> ArticleDetail
-                              不正なら例外。fetchedAtText を付ける
+                              不正なら例外。fetchedAtText と summarizedParagraphs を付ける。段落が0個（要約が空白と改行だけ）なら例外（理由：空の要約を出すと、欠けたことに気づけないため。取得失敗と同じ表示になる）
   isArticleDetail(item)       (item: unknown) -> item is ArticleDetail
                               5項目とも空でない文字列で、fetchedAt が日時として読めれば true
   isValidDateText(text)       (text: string) -> boolean
                               日時として読めれば true
+  splitParagraphs(text)       (text: string) -> string[]
+                              1つ以上続く改行（\n、\r\n）で分け、各段落の前後の空白を除き、空の段落は捨てる。改行が無ければ1要素の配列。空白だけなら空の配列
 ```
 
 `unknown` を使う理由: APIの応答は、実行するまで中身が分からないため。`isArticle` と `parseArticles` で確かめてから `Article` として扱う。
@@ -628,10 +631,10 @@ frontend/lib/articles.ts
 | 2 | `lib`: `formatFetchedAt` | UTCの日時が、日本時間の「yyyy/MM/dd HH:mm」になる（日付をまたぐ場合を含む）/ 日時でなければ例外 |
 | 3 | `lib`: `isArticle`、`parseArticles` | 4項目が揃えば `fetchedAtText` 付きの配列 / 項目が空、型が違う、配列でない、日時が読めないなら例外 |
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
-| 5 | `lib`: `isArticleDetail`、`parseArticleDetail` | 5項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
+| 5 | `lib`: `isArticleDetail`、`parseArticleDetail`、`splitParagraphs` | 5項目が揃えば `fetchedAtText` と `summarizedParagraphs` 付き。splitParagraphs は、改行（1つ・2つ以上・`\r\n`）で分かれ、前後の空白が除かれ、改行が無ければ1要素 / 項目が空、型が違う、日時が読めない、要約が空白と改行だけなら例外。splitParagraphs は、空白だけなら空の配列 |
 | 6 | `lib`: `fetchArticleDetail` | 200 で記事1件 / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
 | 7 | `components`: `ArticleHeader`、`LinkButton`、`ArticleTitleLink`、`SourceLink`、`BackToTopLink`、`BackToSummaryLink`、`ArticleCard` | ArticleCard は、題名のリンク先が `/articles/{id}`、日時・要約が出て、ボタンが無い / 長い題名でも日時が出る。ArticleHeader は、文字でもリンクでも h2 の中に題名が出る。ArticleTitleLink は、移動中なら題名と「読み込み中…」の両方、そうでなければ題名だけ。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない（失敗側）。SourceLink は、行き先が `/articles/{id}/source` で、移動中（pending）なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。BackToSummaryLink は、「要約に戻る」で、行き先が `/articles/{id}`。SiteHeading は、見出し（h1）の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない（0件を alert にしない） |
 | 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文（StatusMessage、role なし）。取得に失敗したらエラー文（StatusMessage、`role="alert"`）で、詳細は出ない |
-| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・要約の全文・「トップページに戻る」と「元ソースを見る」が、この順で出る。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・英語の本文（`lang="en"`）・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
+| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・区切り線・要約の段落（段落の数だけ p）・「トップページに戻る」と「元ソースを見る」が、この順で出る。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・区切り線・英語の本文（`lang="en"`）・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
 | 10 | `app`: `Home`、`ArticleSummaryPage`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧（または要約、元ソース）が並ぶ。見出しの中のリンクの行き先が `/`（4画面とも）。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSummaryTitle（元ソースは getArticleSourceTitle）の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSummaryPage` と `ArticleSourcePage` は Suspense で包まない。`ArticleNotFound` の案内文には、0件・エラーの見た目（StatusMessage）を付けない |
 | 11 | 依存ルール | `lib` が React と Next.js を import していない / 表示専用の部品が `lib` の関数を import していない |

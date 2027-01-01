@@ -31,12 +31,14 @@ Summary page (`/articles/[id]`):
 ```
 main (max width 800px, centered)
 ├─ h1 "海外ニュース要約"
-├─ Row 1: h2 title
-├─ Row 2: time fetch time (below the title)
-├─ Row 3: p  Japanese summary (summarizedBody. Full text)
-└─ Row 4: row of buttons
-   ├─ Left: a "トップページに戻る" (Back to top page; a link to `/`)
-   └─ Right: a "元ソースを見る" (View original source; a link to the original-source page)
+└─ Article (max width 680px, aligned to the left)
+   ├─ Row 1: h2 title
+   ├─ Row 2: time fetch time (below the title)
+   ├─ Divider line (1px)
+   ├─ Row 3: p x number of paragraphs  Japanese summary (summarizedBody. The full text split into paragraphs)
+   └─ Row 4: row of buttons
+      ├─ Left: a "トップページに戻る" (Back to top page; a link to `/`)
+      └─ Right: a "元ソースを見る" (View original source; a link to the original-source page)
 ```
 
 Original-source page (`/articles/[id]/source`):
@@ -46,6 +48,7 @@ main (max width 800px, centered)
 ├─ p  "元ソース" (Original source; a label that shows this page is the body)
 ├─ Row 1: h2 title
 ├─ Row 2: time fetch time (below the title)
+├─ Divider line (1px)
 ├─ Row 3: p  English body (fetchedBody)
 └─ Row 4: a  "要約に戻る" (Back to summary; a link to the summary page of that article, `/articles/{id}`)
 ```
@@ -58,6 +61,8 @@ main (max width 800px, centered)
 - "トップページに戻る" and "要約に戻る" are links to their destinations (`/`, `/articles/{id}`), not the "Back" of the browser. Reason: when a user comes by a bookmark or a direct access, the browser "Back" goes to another site they saw before.
 - The heading "海外ニュース要約" is a link to `/` on every page. Its usual look does not change (the text color stays `--foreground`, no underline). Only when the mouse is over it (hover), the text color becomes `--muted` (a brown with a touch of gray). We add no animation. When it is selected by keyboard, it shows the same `--accent` border (2px) as the buttons. Reason: on many sites, pressing the site name goes to the top. On the original-source page, users can go back without scrolling down. We keep the usual look so as not to break the face of the page. The color changes on hover so that users can tell it can be pressed. We use a gray color so as not to make the face of the page too prominent and to keep a calm impression. It uses the existing `--muted`, so we add no new color. We add no animation, because this is a screen for reading text, and we keep movement to a minimum. The contrast with the background (`--background`) is about 5.9:1, so it is still readable after the color changes.
 - The title and fetch time of the summary page and the original-source page look the same as in the list (the same part is used. Only in the list, the title is a link). Reason: to keep the look the same and to fix it in one place.
+- The summary page and the original-source page have a divider line under the time. Reason: to make the border between the information of the article (title and time) and the part to read (body) easy to see. This is common on Japanese news sites. The two pages use the same order of parts, so both have the line. The cards in the list do not have it. Reason: a card has only a one-line summary and is short, so a line would make too many breaks.
+- The summary on the summary page is shown as one `<p>` per paragraph (a spec change on 2027-01-02). A line break (one or more line breaks in a row) separates paragraphs. Spaces at the start and end are removed, and empty paragraphs are dropped. Reason: our instruction to Gemini does not decide the form of the summary, so whether there is one line break or two changes from response to response. Both become the same paragraphs. A summary with no line break is shown as one paragraph.
 - The wording of the heading is unified as "海外ニュース要約" (same as the implementation).
 - The title of the original-source page stays in Japanese. Reason: the title is translated to Japanese when we summarize and replaces the original, and the DB does not keep the English title. Only the body (`fetchedBody`) is English.
 - The fetch time (`fetchedAt`) is shown in Japan time, like "2026/12/28 17:00", and only the date and time are shown. Reason: readers are in Japan, and it is easy to relate it to the update at 8:00 every morning. We do not add the word "取得" ("fetched"), to keep the screen simple. So it cannot be told apart from the publication time of the article. We accept this, because the list is made of articles collected by the update at 8:00 every morning. The API returns the time with a time zone such as UTC, so `formatFetchedAt` of the frontend converts it.
@@ -81,8 +86,13 @@ main (max width 800px, centered)
 | Padding inside a card | 16px 20px | Not to put the text on the frame |
 | h1 (with its underline) to the list | 24px | To make the break between the heading and the articles larger than between cards (20px) |
 | Title to time | 4px | To show the time as a supplement of the title, close to it |
-| Time to summary | 12px | The title is large and bold, so 8px makes it look like it leans on the summary. To show the title, the time, and the summary as one group, and still keep the break visible |
-| Summary (body) to button | 16px | Used on the summary page and the original-source page (the cards in the list have no button). To separate the part to read from the part to operate. The summary has line height 1.7 and some space under the paragraph, so with 12px the button looks like a continuation of the summary |
+| Time to summary | 12px | Used only in the cards of the list. The title is large and bold, so 8px makes it look like it leans on the summary. To show the title, the time, and the summary as one group, and still keep the break visible |
+| Time to divider line | 12px | Used on the summary page and the original-source page. The same value as "time to summary" in the list, to keep the same space under the title and time |
+| Divider line to body | 16px | Used on the summary page and the original-source page. Wider than the space above the line (12px), so that the line looks like it belongs to the title and time |
+| Paragraph to paragraph of the summary | 1em (about 17px) | Used only on the summary page. A space of one line, to show the break between paragraphs (common on Japanese news sites) |
+| Summary (body) to button | 24px | Used on the summary page. If it is not wider than the space between paragraphs (about 17px), the buttons look like the next paragraph |
+| Original-source body to button | 16px | Used on the original-source page. To separate the part to read from the part to operate. The body has line height 1.7, so with 12px the button looks like a continuation of the body |
+| Max width of the article on the summary page | 680px | With the body text (17px), a line has about 40 characters. Reason: Japanese news sites have about 35 to 45 characters per line, which is easier to follow with the eyes than about 50 characters at 800px. The title, time, divider line, and row of buttons have the same width, so the right edges line up. It is aligned to the left in main, so the left edge lines up with h1 |
 
 - There is only one column. PC and smartphone have the same order. Reason: the articles are mainly text, and putting them side by side is hard to read.
 - The fetch time is placed below the title, on both PC and smartphone (not side by side). Wrapping the time is forbidden. Reason: we made the title larger and bolder, so side by side would make the title narrow, and a long title would break into many lines. We do not change the arrangement by width, so checking and fixing decrease.
@@ -101,7 +111,7 @@ main (max width 800px, centered)
 | `--foreground` | `#2b2118` | Title (the title link in the list), summary | Brown close to black. The contrast with the background is about 14:1, so long text is easy to read |
 | `--muted` | `#6b5a4a` | Fetch time, "読み込み中…" after the title in the list, text of the heading and of the title in the list on hover | The supplement is lighter. The heading and the title get lighter on hover, so that users can tell it can be pressed. The contrast with the background is about 5.9:1, so it stays readable |
 | `--accent` | `#0f5c4d` | Underline of h1 (3px), left line of the "0 articles" and error messages (3px), border and text of a button, background of a button on hover, border of a button, the heading, and the title in the list on focus (2px) | Deep green is used only for emphasis, to make it stand out. The contrast with the card background (`--surface`) is about 7.6:1, and the text (`--surface`) on a button filled on hover has the same contrast |
-| `--border` | 15% of `--foreground` (`color-mix`) | Border lines of cards and buttons | Made from the text color, so we do not add a color |
+| `--border` | 15% of `--foreground` (`color-mix`) | Border lines of cards and buttons, divider line on the summary page and the original-source page (1px) | Made from the text color, so we do not add a color. The divider line is thinner and lighter than the underline of h1 (`--accent` 3px), so it does not stand out more than the face of the page |
 
 - Looks other than colors:
   - Under h1, we draw a line of `--accent`, 3px thick. Reason: it reminds us of the rule under the title of a business newspaper, and it becomes the face of the page.
@@ -110,15 +120,15 @@ main (max width 800px, centered)
 - Text contrast keeps WCAG AA (4.5:1 for normal text) or higher. Reason: this is a screen for reading, so we do not use colors that cannot be read.
 - Fonts: the body is `Arial, Helvetica, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif` (Latin letters use Arial; Japanese uses Hiragino Sans, Yu Gothic, and Meiryo, in this order). Reason: if the OS picks the Japanese font, the weight and shape of characters change from one environment to another. Latin fonts come first to keep the look of Latin letters as it is now. Only h1 and the article title use `Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif` (a serif font). Reason: to make the title look like a newspaper headline, and to tell it apart from the sans-serif body.
 - Font sizes: heading 1.6rem, article title 1.35rem (bold, line height 1.4). Reason: what we want readers to read first in the list is the title, so we make it larger and bolder than the summary (1rem). It stays smaller than the heading (1.6rem), so it does not beat the face of the page.
-- The summary on the summary page has line height 1.7, and line breaks are shown as they are (`white-space: pre-wrap`). Reason: to make long Japanese text easy to read, and to keep the line breaks in the summary. The summary in the list is only one line, so it does not keep line breaks (chapter 3).
-- The English body of the original source also has line height 1.7 and shows line breaks as they are (`pre-wrap`). Reason: to keep the breaks between paragraphs and to make long English text easy to read.
-- Only the English body of the original source has a max line width of `65ch` (about 65 characters). The Japanese summary keeps the width of main. Reason: 45 to 75 characters per line is easy to read in English, and at 800px a line has more than 100 characters. The Japanese summary has about 50 characters per line at 800px, which is fine.
+- The summary on the summary page has a font size of 1.0625rem (17px) and line height 1.8 (a spec change on 2027-01-02). Reason: the body of Japanese news sites is 16 to 18px with line height around 1.8, and this makes long Japanese text easy to read. The paragraphs are split into `<p>`, so `pre-wrap` is not used (chapter 3). The summary in the list stays 1rem. Reason: the list is one line to look over, not a part to read carefully. It is smaller than the title (1.35rem), so readers still see the title first.
+- The English body of the original source has line height 1.7 and shows line breaks as they are (`pre-wrap`). The font size stays 1rem. Reason: to keep the breaks between paragraphs and to make long English text easy to read. The changes to the summary (17px, 1.8, paragraphs) are made only on the summary page. Reason: the user asked for the summary page. Also, the English body is saved with its paragraphs joined when fetched (`backend/infra/scraper.py`), so it has no line breaks to split at.
+- The English body of the original source has a max line width of `65ch` (about 65 characters). Reason: 45 to 75 characters per line is easy to read in English, and at 800px a line has more than 100 characters. The Japanese summary uses the max width of the article, 680px (about 40 characters, chapter 4).
 - The summary on the summary page and the body of the original source wrap with `overflow-wrap: anywhere`, so that a long word or URL does not run out sideways. Reason: to prevent a horizontal scroll on a smartphone. We do not use `overflow-x: hidden`. Reason: it only hides what runs out, so we cannot notice the cause. It also stops `position: sticky` from working.
 - The buttons "元ソースを見る", "トップページに戻る", and "要約に戻る" (on the summary page and the original-source page): outline style (no background), with a border (1px) and text of `--accent`. On hover, the background becomes `--accent` and the text becomes `--surface`. When selected by keyboard, a border of `--accent` (2px) is shown outside. Reason: a filled button would stand out more than the title, so we use the outline style to make it less prominent. With a border and text, it is still clear that it can be pressed. A keyboard user can tell where they are now.
   - While pressed (`:active`), the button keeps the same fill as hover, and the background becomes a little darker (`--accent` mixed with 15% black, `color-mix`). Reason: to give feedback that it was pressed. Like `--border`, it is made from `--accent`, so we add no color.
   - All buttons have the same size: font size 0.7rem (about 11px), padding 6px 11px, corner radius 6px. Reason: this is 0.7 times the earlier size (1rem, 8px 16px, 8px). The buttons are secondary, and we want readers to read the title and the summary, so we make the buttons less prominent. With the same size, we do not need several kinds of size, and the rules of the look stay in one place. "トップページに戻る" also becomes small, and we accept this.
   - The two buttons are the same component (`LinkButton`), and we pass only the link target and the text. Reason: to keep the rules of color, border, size, hover, and focus in one place, so that the look of the two buttons does not drift apart.
-  - The font is about 11px, and the pressing area is about 26px high. This is below the common guide (font 12px or more, pressing area 44px). We accept this. Reason: to give the screen a calm impression. If it is hard to press on a smartphone, we review it.
+  - The font is about 11px, and the pressing area is about 32px high (checked with a screenshot on 2027-01-02. It includes the line height `normal`). This is below the common guide (font 12px or more, pressing area 44px). We accept this. Reason: to give the screen a calm impression. If it is hard to press on a smartphone, we review it.
 
 ## 6. Display for each state
 Article list (`/`):
@@ -174,8 +184,10 @@ summarizedBody (one line. The rest becomes …)
 
 ----------------------------------
 title, and fetchedAt below it
+---- (divider line) ----
+paragraph 1 of summarizedBody (the full text split into paragraphs. About 40 characters per line)
 
-summarizedBody (full text)
+paragraph 2 of summarizedBody
 
 トップページに戻る            元ソースを見る
 ----------------------------------
@@ -188,7 +200,7 @@ summarizedBody (full text)
 ----------------------------------
 元ソース
 title, and fetchedAt below it
-
+---- (divider line) ----
 fetchedBody
 
 要約に戻る
@@ -249,23 +261,29 @@ This draws the values of chapter 4 as positions on the screen. Chapter 4 is the 
 - 20px on each side always remains. No horizontal scroll appears (prevented by `overflow-wrap: anywhere`. We do not use `overflow-x: hidden`; see chapter 5).
 
 ### 10-3. Rules of arrangement (top to bottom)
-For the spaces from top to bottom (top edge to h1, h1 to list, title to time, time to summary, summary (body) to button, card to card), see the table in chapter 4. Reason: if we write the values in two places, only one of them becomes old.
+For the spaces from top to bottom (top edge to h1, h1 to list, title to time, time to summary, time to divider line, divider line to body, paragraph to paragraph, body to button, card to card), see the table in chapter 4. Reason: if we write the values in two places, only one of them becomes old.
 
 - The width of a button fits the length of the text. Reason: if it filled the whole width, the place to press would be too large and would stand out more than the body. "要約に戻る" on the original-source page is aligned to the left. On the summary page, "トップページに戻る" is on the left, and "元ソースを見る" is on the right (chapter 3).
-- The summary page has this order: title, time, summary (full text), and the row of buttons. On the original-source page, the label "元ソース" comes under h1, the summary becomes the English body, and the only button is "要約に戻る". Reason: to use the same parts and fix them in one place.
+- The summary page has this order: title, time, divider line, summary (the full text split into paragraphs), and the row of buttons. On the original-source page, the label "元ソース" comes under h1, the summary becomes the English body, and the only button is "要約に戻る". Reason: to use the same parts and fix them in one place.
 - The body of the summary page and the original-source page is not surrounded by a card frame. Reason: only one article is shown, so there is no need to tell the borders.
 
 Summary page (PC. The smartphone has the same order):
 ```
-|        | 海外ニュース要約 (h1)                            |
-|        | ↕ 24px                                          |
-|        | title                                           |
-|        | ↕ 4px                                           |
-|        | time                                            |
-|        | ↕ 12px                                          |
-|        | summary (full text)                             |
-|        | ↕ 16px                                          |
-|        | [トップページに戻る]            [元ソースを見る] |
+|        |<------------ main max 800px ------------>|
+|        | 海外ニュース要約 (h1)                     |
+|        | ↕ 24px                                   |
+|        |<------ article max 680px ------>|        |
+|        | title                           |        |
+|        | ↕ 4px                           |        |
+|        | time                            |        |
+|        | ↕ 12px                          |        |
+|        | ────── (divider line 1px) ──────|        |
+|        | ↕ 16px                          |        |
+|        | summary paragraph 1 (~40 chars) |        |
+|        | ↕ 1em                           |        |
+|        | summary paragraph 2             |        |
+|        | ↕ 24px                          |        |
+|        | [トップページに戻る] [元ソースを見る] |   |
 ```
 
 ## 11. Design improvement proposals (not built yet)

@@ -11,16 +11,21 @@ import { StatusMessage } from "./StatusMessage";
 import styles from "./ArticleSummaryLoader.module.css";
 
 /**
- * 要約1件の表示(題名・取得日時・要約の全文・左に「トップページに戻る」、右に「元ソースを見る」)。取得はしない
+ * 要約1件の表示(題名・取得日時・区切り線・段落に分けた要約・左に「トップページに戻る」、右に「元ソースを見る」)。取得はしない
  * @param props.detail: 表示する記事1件
  * @return 要約の要素
  */
 export function ArticleSummaryView({ detail }: { detail: ArticleDetail }) {
-  // 戻る操作を左、先へ進む操作を右に置く
+  // 段落は lib が分けたものを1つずつ p で出す。戻る操作を左、先へ進む操作を右に置く
   return (
-    <section>
+    <section className={styles.article}>
       <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
-      <p className={styles.body}>{detail.summarizedBody}</p>
+      <hr />
+      <div className={styles.body}>
+        {detail.summarizedParagraphs.map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
       <div className={styles.actions}>
         <BackToTopLink />
         <SourceLink id={detail.id} />

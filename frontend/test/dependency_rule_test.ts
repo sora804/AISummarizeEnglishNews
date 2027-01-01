@@ -12,6 +12,7 @@ const LIB_FUNCTION_NAMES = [
   "parseArticleDetail",
   "isArticleDetail",
   "isValidDateText",
+  "splitParagraphs",
 ];
 
 // 表示専用の部品と、その部品があるファイル(依存ルール3)

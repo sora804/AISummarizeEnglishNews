@@ -16,6 +16,14 @@ export const DETAIL: ArticleDetail = {
   fetchedBody: "English body",
   fetchedAt: FETCHED_AT,
   fetchedAtText: FETCHED_AT_TEXT,
+  summarizedParagraphs: ["要約1の全文"],
+};
+
+// 要約が2段落の記事(段落ごとに p で出るか確かめるため)
+export const MULTI_PARAGRAPH_DETAIL: ArticleDetail = {
+  ...DETAIL,
+  summarizedBody: "段落1\n\n段落2",
+  summarizedParagraphs: ["段落1", "段落2"],
 };
 
 // APIが返す形(fetchedAtText は無い)
