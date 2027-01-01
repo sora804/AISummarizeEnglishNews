@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Article } from "@/lib/articles";
 import {
   ARTICLES_PATH,
   DEFAULT_API_BASE_URL,
   fetchArticles,
   fetchArticleDetail,
+  findNextArticle,
   formatFetchedAt,
   getApiBaseUrl,
   isArticle,
@@ -57,6 +59,34 @@ describe("formatFetchedAt_test", () => {
 
   it("日時でなければ例外(失敗)", () => {
     expect(() => formatFetchedAt("not a date")).toThrow();
+  });
+});
+
+describe("findNextArticle_test", () => {
+  // 一覧と同じ新しい順に並んだ3件
+  const ordered: Article[] = ["a1", "a2", "a3"].map((id) => ({
+    id,
+    title: `題名${id}`,
+    summarizedBody: "要約",
+    fetchedAt: FETCHED_AT,
+    fetchedAtText: FETCHED_AT_TEXT,
+  }));
+
+  it("途中の記事なら、1つ後ろの記事を返す(成功)", () => {
+    expect(findNextArticle(ordered, "a1")).toBe(ordered[1]);
+    expect(findNextArticle(ordered, "a2")).toBe(ordered[2]);
+  });
+
+  it("最後の記事なら null(失敗)", () => {
+    expect(findNextArticle(ordered, "a3")).toBeNull();
+  });
+
+  it("一致する id が無ければ null(失敗)", () => {
+    expect(findNextArticle(ordered, "zzz")).toBeNull();
+  });
+
+  it("空の配列なら null(失敗)", () => {
+    expect(findNextArticle([], "a1")).toBeNull();
   });
 });
 

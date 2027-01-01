@@ -13,6 +13,7 @@ const LIB_FUNCTION_NAMES = [
   "isArticleDetail",
   "isValidDateText",
   "splitParagraphs",
+  "findNextArticle",
 ];
 
 // 表示専用の部品と、その部品があるファイル(依存ルール3)
@@ -22,6 +23,7 @@ const DISPLAY_ONLY_COMPONENTS = [
   { name: "ArticleListView", path: "components/ArticleList.tsx" },
   { name: "ArticleSummaryView", path: "components/ArticleSummaryLoader.tsx" },
   { name: "ArticleSourceView", path: "components/ArticleSourceLoader.tsx" },
+  { name: "NextArticleView", path: "components/NextArticle.tsx" },
 ];
 
 // import 文の取り込み元を、ファイルの中身から集める
@@ -52,7 +54,7 @@ describe("dependencyRule_test", () => {
     expect(LIB_FUNCTION_NAMES.filter((fn) => new RegExp(`\\b${fn}\\(`).test(body))).toEqual([]);
   });
 
-  it.each(["components/ArticleCard.tsx", "components/ArticleHeader.tsx"])(
+  it.each(["components/ArticleCard.tsx", "components/ArticleHeader.tsx", "components/NextArticle.tsx"])(
     "表示専用の部品だけのファイル %s は lib から型だけを import する(失敗の防止)",
     (path) => {
       const imports = readImports(path);

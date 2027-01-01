@@ -1,0 +1,11 @@
+/* ボタンの行から区切り線までは、本文とボタンの間(24px)より広くする(6screen-design.md の4章) */
+.next > hr {
+  margin-top: 32px;
+}
+
+/* 「次の記事」のラベル。日時と同じ大きさと色にし、題名とは4px空ける */
+.label {
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}

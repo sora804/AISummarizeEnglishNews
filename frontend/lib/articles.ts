@@ -217,3 +217,18 @@ export async function fetchArticleDetail(baseUrl: string, id: string): Promise<A
   // 検証: 5項目が揃っているものだけ通す
   return parseArticleDetail(await response.json());
 }
+
+/**
+ * 記事の配列から、指定した id の1つ後ろの記事を探す(通信はしない)
+ * @param articles: 一覧と同じ新しい順の記事の配列
+ * @param id: 今の記事のid
+ * @return 1つ後ろの記事。最後の記事、または一致する記事が無ければ null
+ */
+export function findNextArticle(articles: Article[], id: string): Article | null {
+  // 一致する記事が無いときは、次を決められない
+  const index = articles.findIndex((article) => article.id === id);
+  if (index < 0) return null;
+
+  // 最後の記事なら、次は無い
+  return articles[index + 1] ?? null;
+}

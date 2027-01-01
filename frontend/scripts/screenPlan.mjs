@@ -27,6 +27,14 @@ export const FAKE_ARTICLE = {
   fetchedAt: "2026-12-28T08:00:12+00:00",
 };
 
+// 一覧で偽の記事の次に並ぶ記事(要約のページの「次の記事」を撮るため)
+export const FAKE_NEXT_ARTICLE = {
+  id: "a2",
+  title: "英国の小売売上高が3か月ぶりに増加",
+  summarizedBody: "英国の小売売上高は、前の月より増えた。",
+  fetchedAt: "2026-12-28T08:00:12+00:00",
+};
+
 // 偽のAPIが返すHTTPステータス
 export const HTTP_OK = 200;
 export const HTTP_NOT_FOUND = 404;
@@ -53,10 +61,10 @@ export function buildShotPlan() {
  * @return { status: HTTPステータス, body: JSONにする値 }
  */
 export function buildFakeResponse(path) {
-  // 一覧: 本物の記事一覧APIと同じ4項目だけ返す
+  // 一覧: 本物の記事一覧APIと同じ4項目だけ返す。次の記事も並べる(要約のページの「次の記事」を撮るため)
   if (path === "/articles") {
     const { id, title, summarizedBody, fetchedAt } = FAKE_ARTICLE;
-    return { status: HTTP_OK, body: [{ id, title, summarizedBody, fetchedAt }] };
+    return { status: HTTP_OK, body: [{ id, title, summarizedBody, fetchedAt }, FAKE_NEXT_ARTICLE] };
   }
 
   // 1件: 本物の記事1件APIと同じ5項目を返す

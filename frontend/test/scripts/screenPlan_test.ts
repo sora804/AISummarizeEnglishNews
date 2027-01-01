@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FAKE_ARTICLE,
+  FAKE_NEXT_ARTICLE,
   HTTP_NOT_FOUND,
   HTTP_OK,
   SCREEN_PAGES,
@@ -37,12 +38,16 @@ describe("buildShotPlan_test", () => {
 });
 
 describe("buildFakeResponse_test", () => {
-  it("/articles は、要約済みの記事の一覧(4項目)を返す(成功)", () => {
+  it("/articles は、偽の記事と次の記事の一覧(4項目ずつ、この順)を返す(成功: 次の記事を撮るため)", () => {
     const { id, title, summarizedBody, fetchedAt } = FAKE_ARTICLE;
     expect(buildFakeResponse("/articles")).toEqual({
       status: HTTP_OK,
-      body: [{ id, title, summarizedBody, fetchedAt }],
+      body: [{ id, title, summarizedBody, fetchedAt }, FAKE_NEXT_ARTICLE],
     });
+  });
+
+  it("次の記事は、偽の記事と id が違う(失敗の防止: 同じ id だと次の記事にならない)", () => {
+    expect(FAKE_NEXT_ARTICLE.id).not.toBe(FAKE_ARTICLE.id);
   });
 
   it("/articles/a1 は、記事1件(5項目)を返す(成功)", () => {
