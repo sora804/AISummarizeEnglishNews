@@ -15,6 +15,12 @@ describe("ArticleHeader_test", () => {
     expect(time?.textContent).toBe(FETCHED_AT_TEXT);
   });
 
+  it("題名に要素(一覧ではリンク)を渡すと、h2 の中にその要素が出る(成功)", () => {
+    render(<ArticleHeader title={<span data-testid="title-node">題名</span>} fetchedAt={FETCHED_AT} fetchedAtText={FETCHED_AT_TEXT} />);
+    const heading = screen.getByRole("heading", { name: "題名" });
+    expect(heading.contains(screen.getByTestId("title-node"))).toBe(true);
+  });
+
   it("長い題名でも日時が出る(失敗側)", () => {
     const longTitle = "とても長い題名".repeat(30);
     const { container } = render(<ArticleHeader title={longTitle} fetchedAt={FETCHED_AT} fetchedAtText={FETCHED_AT_TEXT} />);

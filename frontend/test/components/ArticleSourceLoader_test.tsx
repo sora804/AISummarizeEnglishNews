@@ -1,5 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MockLink, useMockLinkStatus } from "./nextLinkMock";
+vi.mock("next/link", () => ({ default: MockLink, useLinkStatus: useMockLinkStatus }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 // notFound() は、Next.js では特別な例外を投げる。テストでも例外にして、呼ばれたかを確かめる
 const notFoundMock = vi.hoisted(() =>
@@ -21,14 +23,20 @@ afterEach(() => {
 });
 
 describe("ArticleSourceView_test", () => {
-  it("題名・取得日時・英語の本文(lang=en)・トップページへのリンクを出す(成功)", () => {
+  it("題名・取得日時・英語の本文(lang=en)・要約のページへのリンクを出す(成功)", () => {
     render(<ArticleSourceView source={SOURCE} />);
 
     expect(screen.getByRole("heading", { name: "題名1" })).toBeTruthy();
     expect(screen.getByText(FETCHED_AT_TEXT)).toBeTruthy();
     expect(screen.getByText("English body").getAttribute("lang")).toBe("en");
     expect(screen.getByText("元ソース")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "トップページに戻る" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "要約に戻る" }).getAttribute("href")).toBe("/articles/a1");
+  });
+
+  it("要約は出さず、「トップページに戻る」も出さない(取り違えの防止)", () => {
+    render(<ArticleSourceView source={SOURCE} />);
+    expect(screen.queryByText("要約1の全文")).toBeNull();
+    expect(screen.queryByRole("link", { name: "トップページに戻る" })).toBeNull();
   });
 });
 
@@ -57,9 +65,9 @@ describe("ArticleSourceLoader_test", () => {
 });
 
 describe("getArticleSourceTitle_test", () => {
-  it("取得できたら「記事名 - 海外ニュース要約」(成功)", async () => {
+  it("取得できたら「記事名(元ソース) - 海外ニュース要約」(成功)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_SOURCE }));
-    await expect(getArticleSourceTitle("a1")).resolves.toBe("題名1 - 海外ニュース要約");
+    await expect(getArticleSourceTitle("a1")).resolves.toBe("題名1(元ソース) - 海外ニュース要約");
   });
 
   it("404なら「記事が見つかりません - 海外ニュース要約」(失敗)", async () => {

@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import styles from "./ArticleHeader.module.css";
 
 /**
- * 題名と取得日時の1行(整形はしない。ArticleCard と ArticleSourceView で共通に使う)
- * @param props.title: 題名
+ * 題名と取得日時の1行(整形はしない。ArticleCard、ArticleSummaryView、ArticleSourceView で共通に使う)
+ * @param props.title: 題名(文字、または一覧の題名のリンク)
  * @param props.fetchedAt: APIが返したISO 8601の日時(time タグの datetime に使う)
  * @param props.fetchedAtText: lib が整形した表示用の日時
  * @return 題名と取得日時の要素
@@ -12,7 +13,7 @@ export function ArticleHeader({
   fetchedAt,
   fetchedAtText,
 }: {
-  title: string;
+  title: ReactNode;
   fetchedAt: string;
   fetchedAtText: string;
 }) {

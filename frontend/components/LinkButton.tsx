@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import styles from "./LinkButton.module.css";
 
 /**
- * ボタンに見えるリンク(見た目は LinkButton.module.css。SourceLink と BackToTopLink が使う)
+ * ボタンに見えるリンク(見た目は LinkButton.module.css。SourceLink、BackToTopLink、BackToSummaryLink が使う)
  * @param props.href: リンク先
  * @param props.children: リンクの中身(文字)
  * @return リンクの要素。href が空なら何も出さない(null)

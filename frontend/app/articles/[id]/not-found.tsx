@@ -6,7 +6,7 @@ import styles from "../../page.module.css";
 export const NOT_FOUND_MESSAGE = "記事が見つかりません。記事は、要約から48時間たつと削除されます。";
 
 /**
- * 元ソースが見つからないときの画面(notFound() が呼ばれたときに出る)
+ * 要約・元ソースが見つからないときの画面(notFound() が呼ばれたときに出る)
  * @return 案内文と「トップページに戻る」の要素
  */
 export default function ArticleNotFound() {

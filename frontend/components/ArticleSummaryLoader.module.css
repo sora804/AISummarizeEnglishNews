@@ -1,0 +1,15 @@
+/* 要約の全文。改行を残し、長い単語やURLでもはみ出さないよう折り返す(6screen-design.md の5章) */
+.body {
+  margin-top: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 左に「トップページに戻る」、右に「元ソースを見る」。狭い幅でも1行に並べる */
+.actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}

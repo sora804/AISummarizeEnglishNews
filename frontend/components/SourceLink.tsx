@@ -14,14 +14,14 @@ function SourceLinkText() {
 }
 
 /**
- * 「元ソースを見る」のリンク。移動している間は「読み込み中…」を出す
+ * 「元ソースを見る」のリンク(/articles/{id}/source へ)。移動している間は「読み込み中…」を出す
  * @param props.id: 記事のid
  * @return リンクの要素
  */
 export function SourceLink({ id }: { id: string }) {
   // id に記号が混ざっても別のURLにならないよう、エンコードしてから入れる
   return (
-    <LinkButton href={`/articles/${encodeURIComponent(id)}`}>
+    <LinkButton href={`/articles/${encodeURIComponent(id)}/source`}>
       <SourceLinkText />
     </LinkButton>
   );

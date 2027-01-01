@@ -19,6 +19,7 @@ const DISPLAY_ONLY_COMPONENTS = [
   { name: "ArticleCard", path: "components/ArticleCard.tsx" },
   { name: "ArticleHeader", path: "components/ArticleHeader.tsx" },
   { name: "ArticleListView", path: "components/ArticleList.tsx" },
+  { name: "ArticleSummaryView", path: "components/ArticleSummaryLoader.tsx" },
   { name: "ArticleSourceView", path: "components/ArticleSourceLoader.tsx" },
 ];
 

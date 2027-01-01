@@ -17,7 +17,7 @@ import {
 const FETCHED_AT = "2026-12-28T08:00:12+00:00";
 const FETCHED_AT_TEXT = "2026/12/28 17:00";
 const API_ARTICLE = { id: "a1", title: "題名", summarizedBody: "要約", fetchedAt: FETCHED_AT };
-const API_SOURCE = { id: "a1", title: "題名", fetchedBody: "English body", fetchedAt: FETCHED_AT };
+const API_SOURCE = { id: "a1", title: "題名", summarizedBody: "要約", fetchedBody: "English body", fetchedAt: FETCHED_AT };
 const BASE_URL = "http://api.test";
 const HTTP_ERROR_STATUS = 500;
 const HTTP_NOT_FOUND_STATUS = 404;
@@ -135,6 +135,8 @@ describe("isArticleSource_test", () => {
 
   it.each([
     ["null", null],
+    ["summarizedBodyが空", { ...API_SOURCE, summarizedBody: "" }],
+    ["summarizedBodyが無い", { id: "a1", title: "題名", fetchedBody: "English body", fetchedAt: FETCHED_AT }],
     ["fetchedBodyが空", { ...API_SOURCE, fetchedBody: "" }],
     ["titleが数値", { ...API_SOURCE, title: 1 }],
     ["fetchedAtが日時でない", { ...API_SOURCE, fetchedAt: "yesterday" }],

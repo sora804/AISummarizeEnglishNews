@@ -6,7 +6,7 @@ vi.mock("@/components/ArticleSourceLoader", () => ({
   getArticleSourceTitle: async (id: string) => `title:${id}`,
 }));
 
-import ArticleSourcePage, { generateMetadata } from "@/app/articles/[id]/page";
+import ArticleSourcePage, { generateMetadata } from "@/app/articles/[id]/source/page";
 
 afterEach(() => cleanup());
 
@@ -19,7 +19,7 @@ describe("ArticleSourcePage_test", () => {
   });
 
   it("Suspense で包まない(読み込み中はボタンに出すため)(失敗の防止)", () => {
-    const source = readFileSync("app/articles/[id]/page.tsx", "utf-8");
+    const source = readFileSync("app/articles/[id]/source/page.tsx", "utf-8");
     // コメントの文字には反応せず、import とタグだけを見る
     expect(source).not.toMatch(/import[^;]*\bSuspense\b|<Suspense/);
   });

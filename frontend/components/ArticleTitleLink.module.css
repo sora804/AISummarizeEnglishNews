@@ -1,0 +1,19 @@
+/* 一覧の題名のリンク。見出しのリンクと同じ決まり(6screen-design.md の3章) */
+/* マウスを載せたとき、押せると分かるよう文字色を薄い灰色系にする(動きは付けない) */
+.link:hover {
+  color: var(--muted);
+}
+
+/* キーボードで選んだときだけ、ボタンと同じ枠を出す */
+.link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 移動中の「読み込み中…」。日時と同じ大きさと色にする */
+.pending {
+  margin-left: 8px;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}

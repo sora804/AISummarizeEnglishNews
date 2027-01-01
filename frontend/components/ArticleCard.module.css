@@ -5,13 +5,11 @@
   border-radius: 8px;
 }
 
+/* 要約は1行だけ出し、はみ出す分は「…」にする(全文は要約のページ。6screen-design.md の3章) */
 .body {
   margin-top: 12px;
   line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.actions {
-  margin-top: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -11,10 +11,10 @@ afterEach(() => {
 });
 
 describe("SourceLink_test", () => {
-  it("移動中でなければ「元ソースを見る」で、行き先は /articles/{id}(成功)", () => {
+  it("移動中でなければ「元ソースを見る」で、行き先は /articles/{id}/source(成功)", () => {
     render(<SourceLink id="a1" />);
     const link = screen.getByRole("link", { name: "元ソースを見る" });
-    expect(link.getAttribute("href")).toBe("/articles/a1");
+    expect(link.getAttribute("href")).toBe("/articles/a1/source");
   });
 
   it("LinkButton と同じ、ボタンの見た目のクラスが付く(成功)", () => {

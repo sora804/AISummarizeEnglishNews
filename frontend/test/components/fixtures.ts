@@ -12,6 +12,7 @@ export const ARTICLES: Article[] = [
 export const SOURCE: ArticleSource = {
   id: "a1",
   title: "題名1",
+  summarizedBody: "要約1の全文",
   fetchedBody: "English body",
   fetchedAt: FETCHED_AT,
   fetchedAtText: FETCHED_AT_TEXT,
@@ -19,4 +20,10 @@ export const SOURCE: ArticleSource = {
 
 // APIが返す形(fetchedAtText は無い)
 export const API_ARTICLES = ARTICLES.map(({ id, title, summarizedBody, fetchedAt }) => ({ id, title, summarizedBody, fetchedAt }));
-export const API_SOURCE = { id: SOURCE.id, title: SOURCE.title, fetchedBody: SOURCE.fetchedBody, fetchedAt: SOURCE.fetchedAt };
+export const API_SOURCE = {
+  id: SOURCE.id,
+  title: SOURCE.title,
+  summarizedBody: SOURCE.summarizedBody,
+  fetchedBody: SOURCE.fetchedBody,
+  fetchedAt: SOURCE.fetchedAt,
+};
