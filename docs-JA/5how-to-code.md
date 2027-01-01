@@ -62,11 +62,18 @@ CSS(`*.module.css`、`app/globals.css`)はTDDの対象外とし、AIが確認す
 1. docs-JA/6screen-design.md の寸法・配色を正とし、それに合わせて書く
 2. 色は `app/globals.css` の変数だけを使い、値を直接書かない(理由：配色の修正を1か所にするため)
 3. CSSを変えたら、頼まれなくてもAIが次を行う
-   1. アプリを起動する(Docker または `npm run dev`)
-   2. `frontend` で `npm run check:screens` を実行する。トップページと元ソースのページを、PC幅(1280px)とスマホ幅(375px、480px未満の確認のため)で撮影し、`frontend/screenshots/` に画像と、ブラウザが計算したスタイル(`styles.json`)を書き出す
-   3. 画像で配置の崩れ・はみ出し・印象を、`styles.json` で寸法・色の値を、6screen-design.md と照らし合わせる(理由：画像は細かい値の違いに弱く、数値は見た目の崩れに弱いため、両方を見る)
-   4. 設計書とずれていたら、どちらが正しいかを人に聞く(理由：仕様の判断をAIが勝手にすると、設計書と実装がずれていくため)
+   1. `frontend` で `npm run check:screens` を実行する。トップページ・要約のページ・元ソースのページを、PC幅(1280px)とスマホ幅(375px、480px未満の確認のため)で撮影し、`frontend/screenshots/` に画像と、ブラウザが計算したスタイル(`styles.json`)を書き出す
+   2. 画像で配置の崩れ・はみ出し・印象を、`styles.json` で寸法・色の値を、6screen-design.md と照らし合わせる(理由：画像は細かい値の違いに弱く、数値は見た目の崩れに弱いため、両方を見る)
+   3. 設計書とずれていたら、どちらが正しいかを人に聞く(理由：仕様の判断をAIが勝手にすると、設計書と実装がずれていくため)
 4. 全テストを実行し、成功のままであることを確認する(理由：CSSの変更で、className や構造を壊していないか見るため)
+
+## 撮影の仕組み(`npm run check:screens`)
+- 本体は `frontend/scripts/checkScreens.mjs`。Playwright(ブラウザを動かす道具。devDependencies)の Chromium で撮る。初回だけ `npx playwright install chromium` が要る
+- スクリプトが、偽のAPI(決まった記事を返す)と `next dev` を自分で起動し、撮り終えたら止める。アプリを先に起動しておく必要はない(理由：Docker とDBなしで撮れ、毎回同じ記事で撮るので、前回と見比べやすいため)
+- 偽の記事には、2段落の要約と、長い題名を入れる(理由：段落の間と、題名の折り返しを確かめるため)
+- `styles.json` には、h1・題名・日時・区切り線・本文・ボタンの、寸法・余白・文字・色の計算値を書く
+- 撮るページ・幅の組み合わせと、偽のAPIの応答は、`frontend/scripts/screenPlan.mjs` に分け、単体テストを書く(理由：CLAUDE.md の「コードを書いたらテスト」のため。ブラウザを動かす部分は、撮った画像を見て確かめる)
+- `frontend/screenshots/` は `.gitignore` に入れる(理由：撮るたびに変わる生成物のため)
 
 ## テストに書くこと・書かないこと
 - 書く：要素があるか、文言、リンク先など、動きと構造

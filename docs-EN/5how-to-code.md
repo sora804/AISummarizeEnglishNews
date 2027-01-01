@@ -75,11 +75,19 @@ Reason: jsdom (the fake browser used in tests) does not calculate layout or colo
 1. Take the sizes and colors in `docs-JA/6screen-design.md` as correct, and write the CSS to match them.
 2. Use only the variables in `app/globals.css` for colors. Do not write color values directly. Reason: to change the colors in one place.
 3. After changing CSS, the AI does the following, even if no one asks:
-   1. Start the app (Docker or `npm run dev`).
-   2. In `frontend`, run `npm run check:screens`. It takes screenshots of the top page and the original-source page at PC width (1280px) and smartphone width (375px, to check widths under 480px), and writes the images and the styles calculated by the browser (`styles.json`) to `frontend/screenshots/`.
-   3. Compare the images (broken layout, overflow, impression) and `styles.json` (values of sizes and colors) with `6screen-design.md`. Reason: images are weak at small differences in values, and numbers are weak at broken layout, so we look at both.
-   4. If something differs from the design document, ask a person which one is correct. Reason: if the AI decided the specification by itself, the design document and the code would drift apart.
+   1. In `frontend`, run `npm run check:screens`. It takes screenshots of the top page, the summary page, and the original-source page at PC width (1280px) and smartphone width (375px, to check widths under 480px), and writes the images and the styles calculated by the browser (`styles.json`) to `frontend/screenshots/`.
+   2. Compare the images (broken layout, overflow, impression) and `styles.json` (values of sizes and colors) with `6screen-design.md`. Reason: images are weak at small differences in values, and numbers are weak at broken layout, so we look at both.
+   3. If something differs from the design document, ask a person which one is correct. Reason: if the AI decided the specification by itself, the design document and the code would drift apart.
 4. Run all tests, and confirm that they still pass. Reason: to check that the CSS change did not break a className or the structure.
+
+### How the screenshots are taken (`npm run check:screens`)
+
+- The main script is `frontend/scripts/checkScreens.mjs`. It takes screenshots with Chromium through Playwright (a tool that controls a browser; in devDependencies). Only the first time, run `npx playwright install chromium`.
+- The script starts a fake API (it returns fixed articles) and `next dev` by itself, and stops them after taking the screenshots. You do not need to start the app first. Reason: we can take screenshots without Docker and the DB, and we always use the same articles, so it is easy to compare with the last time.
+- The fake articles include a summary with two paragraphs and a long title. Reason: to check the space between paragraphs and how the title wraps.
+- `styles.json` has the calculated values of size, spacing, text, and color for h1, the title, the time, the divider line, the body, and the buttons.
+- The combinations of pages and widths, and the responses of the fake API, are in `frontend/scripts/screenPlan.mjs`, and they have unit tests. Reason: CLAUDE.md says "write tests when you write code". The part that controls the browser is checked by looking at the screenshots.
+- `frontend/screenshots/` is in `.gitignore`. Reason: it is generated output that changes each time.
 
 ### What to write in tests, and what not to write
 
