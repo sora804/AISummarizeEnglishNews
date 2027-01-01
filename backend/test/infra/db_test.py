@@ -229,10 +229,11 @@ def getArticleSource_success_test(articleId):
 
     source = db.getArticleSource(articleId)
 
-    # 元ソース用の4項目(本文は取得した英語のまま)
-    assert (source.id, source.title, source.fetchedBody) == (
+    # 5項目(要約と、取得した英語のままの本文の両方)
+    assert (source.id, source.title, source.summarizedBody, source.fetchedBody) == (
         articleId,
         "題名",
+        "要約",
         "english body",
     )
     assert source.fetchedAt.tzinfo is not None

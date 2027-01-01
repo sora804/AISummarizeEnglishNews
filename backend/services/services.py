@@ -31,10 +31,10 @@ def getSourceHandler(
     articleId: str, dependencies: HandlerDependencies
 ) -> ArticleSource:
     """
-    idの記事1件(元ソース用の4項目)を取り、検査して返す(要約済みの記事だけ)
+    idの記事1件(要約・元ソースのページ用の5項目)を取り、検査して返す(要約済みの記事だけ)
     @param articleId: 記事のid
     @param dependencies: 外部部品のまとめ
-    @return: 検査済みの元ソース。無い・未要約なら LookupError、空の項目があれば ValueError
+    @return: 検査済みの記事1件。無い・未要約なら LookupError、空の項目があれば ValueError
     """
 
     # DBから1件取る。DBのエラーはそのまま伝える。無い・未要約は、削除済みとして普通に起きる
@@ -42,12 +42,12 @@ def getSourceHandler(
     if source is None:
         raise LookupError(f"article not found: {articleId}")
 
-    # 4項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
+    # 5項目が空でないか検査する。空ならログに書いて、呼び出し元にエラーを伝える
     try:
         return getSourceRule(source)
     except ValueError:
         logging.exception(
-            "GET /articles/{id} で返す4項目に空があります: id=%s", articleId
+            "GET /articles/{id} で返す5項目に空があります: id=%s", articleId
         )
         raise
 

@@ -22,15 +22,16 @@ def getRule(items: list[SummarizedItem]) -> list[SummarizedItem]:
 
 def getSourceRule(source: ArticleSource) -> ArticleSource:
     """
-    GET /articles/{id} で返す4項目(id, title, fetchedBody, fetchedAt)が全て非空か検査する
-    @param source: DBから取得した元ソース1件
-    @return: 検査済みの元ソース。空の項目が1つでもあれば ValueError
+    GET /articles/{id} で返す5項目(id, title, summarizedBody, fetchedBody, fetchedAt)が全て非空か検査する
+    @param source: DBから取得した記事1件
+    @return: 検査済みの記事1件。空の項目が1つでもあれば ValueError
     """
 
     # 空の項目が1つでもあれば失敗にする(未要約の記事は db が除くので、空があれば異常)
     if (
         not source.id
         or not source.title
+        or not source.summarizedBody
         or not source.fetchedBody
         or source.fetchedAt is None
     ):

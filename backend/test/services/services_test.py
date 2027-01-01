@@ -58,9 +58,9 @@ def getHandler_error_test(dependencies, repository):
 def getSourceHandler_success_test(dependencies, repository, fakeFetchedAt):
     repository.articles["1"] = Article("1", "題名", "english body", "要約")
 
-    # 元ソース用の4項目を返す(要約ではなく、取得した本文)
+    # 5項目を返す(要約と、取得した本文の両方)
     assert getSourceHandler("1", dependencies) == ArticleSource(
-        "1", "題名", "english body", fakeFetchedAt
+        "1", "題名", "要約", "english body", fakeFetchedAt
     )
 
 

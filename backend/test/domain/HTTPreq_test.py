@@ -36,22 +36,31 @@ def getRule_error_test(item):
 
 
 def getSourceRule_success_test():
-    # 4項目が全て非空なら、そのまま返す
-    source = ArticleSource("1", "題名", "english body", FETCHED_AT)
+    # 5項目が全て非空なら、そのまま返す
+    source = ArticleSource("1", "題名", "要約", "english body", FETCHED_AT)
     assert getSourceRule(source) == source
 
 
 @pytest.mark.parametrize(
-    "source",
+    "emptyField",
     [
-        ArticleSource("", "題名", "body", FETCHED_AT),
-        ArticleSource("1", "", "body", FETCHED_AT),
-        ArticleSource("1", "題名", "", FETCHED_AT),
+        {"id": ""},
+        {"title": ""},
+        {"summarizedBody": ""},
+        {"fetchedBody": ""},
         # 型に反する None を、実行時の検査が弾くかを見るため意図的に渡す
-        ArticleSource("1", "題名", "body", None),  # type: ignore[arg-type]
+        {"fetchedAt": None},
     ],
 )
-def getSourceRule_error_test(source):
-    # 4項目のどれかが空なら ValueError
+def getSourceRule_error_test(emptyField):
+    # 5項目のどれかが空なら ValueError
+    fields = {
+        "id": "1",
+        "title": "題名",
+        "summarizedBody": "要約",
+        "fetchedBody": "body",
+        "fetchedAt": FETCHED_AT,
+    }
+    source = ArticleSource(**{**fields, **emptyField})
     with pytest.raises(ValueError):
         getSourceRule(source)

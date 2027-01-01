@@ -41,15 +41,17 @@ class SummarizedItem:
 @dataclass(frozen=True)
 class ArticleSource:
     """
-    GET /articles/{id} で返す4項目のセット(元ソースのページ用)
+    GET /articles/{id} で返す5項目のセット(要約のページと元ソースのページ用)
     @param id: 記事の識別子
     @param title: 題名(日本語に翻訳した題名)
+    @param summarizedBody: 日本語の要約
     @param fetchedBody: 取得した英語の本文
     @param fetchedAt: 取得日時(タイムゾーン付き)
     """
 
     id: str
     title: str
+    summarizedBody: str
     fetchedBody: str
     fetchedAt: datetime
 

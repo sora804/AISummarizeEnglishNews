@@ -30,12 +30,13 @@ def getRouter_success_test(client, repository, fakeFetchedAt):
         }
     ]
 
-    # GET /articles/{id}: 元ソース用の4項目。要約は返さない
+    # GET /articles/{id}: 要約と元ソースのページ用の5項目
     response = client.get("/articles/1")
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == {
         "id": "1",
         "title": "題名",
+        "summarizedBody": "要約",
         "fetchedBody": "english body",
         "fetchedAt": fakeFetchedAt.isoformat(),
     }

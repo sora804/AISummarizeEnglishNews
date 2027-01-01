@@ -80,7 +80,11 @@ class FakeRepository:
         if article is None or not article.summarizedBody:
             return None
         return ArticleSource(
-            article.id, article.title, article.fetchedBody, FAKE_FETCHED_AT
+            article.id,
+            article.title,
+            article.summarizedBody,
+            article.fetchedBody,
+            FAKE_FETCHED_AT,
         )
 
 

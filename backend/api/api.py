@@ -41,13 +41,13 @@ def getRouter(dependencies: HandlerDependencies) -> APIRouter:
                 detail="internal error",
             )
 
-    # 記事1件(元ソース)を返す。無い・未要約は404、それ以外の失敗は内部の詳細を出さず500
+    # 記事1件(要約と元ソース)を返す。無い・未要約は404、それ以外の失敗は内部の詳細を出さず500
     @router.get("/articles/{articleId}")
     def getArticleSource(articleId: str) -> dict:
         """
-        idの記事1件を、元ソース用の4項目で返す
+        idの記事1件を、要約・元ソースのページ用の5項目で返す
         @param articleId: 記事のid
-        @return: 元ソースの辞書。無ければ HTTP 404、失敗時は HTTP 500
+        @return: 記事1件の辞書。無ければ HTTP 404、失敗時は HTTP 500
         """
 
         try:
