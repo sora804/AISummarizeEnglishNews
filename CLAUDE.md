@@ -49,6 +49,13 @@ Whenever you write new code or change code, other than comments, write unit test
 Update any existing tests that need to change.
 Write both success cases and failure cases.
 
+### TDD
+Before you change code, always read docs-JA/5how-to-code.md and follow its steps.
+- First run all tests, and start from a state where they all pass
+- Stop at Red (write only the tests, confirm they fail) and report. Do not go on to Green or Refactor until I tell you to
+- After changing CSS, take screenshots of the screens and compare them with 6screen-design.md
+Reason: Claude once wrote the tests and the code at the same time without reading 5how-to-code.md (2027-01-02).
+
 ### Things to avoid
 Avoid metaprogramming as much as possible. If it is necessary, or you think it would be better to use it, consult me in chat.
 
