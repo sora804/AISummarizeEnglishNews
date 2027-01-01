@@ -4,7 +4,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, status
 
 from services.dependencies import HandlerDependencies
-from services.services import getHandler, getDetailHandler
+from services.services import getDetailHandler, getHandler
 
 
 def getRouter(dependencies: HandlerDependencies) -> APIRouter:

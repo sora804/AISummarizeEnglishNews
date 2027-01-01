@@ -7,8 +7,8 @@ from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail
 from services.services import (
     deleteExpiredArticles,
     fetchHandler,
-    getHandler,
     getDetailHandler,
+    getHandler,
     registerFetchSites,
     summarizeHandler,
 )

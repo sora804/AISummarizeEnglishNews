@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timezone
 
 from domain.fetch import FETCH_SITE_URLS, fetchRule
-from domain.HTTPreq import getRule, getDetailRule
+from domain.HTTPreq import getDetailRule, getRule
 from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail, SummarizedItem
 from domain.retention import getRetentionCutoff
 from domain.summarize import summarizeRule

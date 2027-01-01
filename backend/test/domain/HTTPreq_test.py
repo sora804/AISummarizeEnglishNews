@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from domain.HTTPreq import getRule, getDetailRule
+from domain.HTTPreq import getDetailRule, getRule
 from domain.models import ArticleDetail, SummarizedItem
 
 FETCHED_AT = datetime(2026, 12, 28, 8, 0, tzinfo=timezone.utc)
