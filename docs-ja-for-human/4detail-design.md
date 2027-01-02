@@ -58,7 +58,7 @@ services/
 
 ------------
 domain/
-  models.py   記事などのデータの形と、外部部品の約束(ArticleRepository, Summarizer, Scraper)
+  models.py   記事などのデータの形と、外部部品の約束(ArticleRepository, Summarizer, Scraper, RssReader)
   HTTPreq.py getの部分で判断すること
   fetch.py    どんなものを取る?業務判断。取得先URLの一覧(FETCH_SITE_URLS)もここ
   summarize.py   (未記載)
@@ -69,6 +69,7 @@ infra/
   db.py db操作のみ担当
   connectAI.py geminiAPIの接続部分のみ担当
   scraper.py  Scrapyで記事を取る部分のみ担当
+  rssReader.py  RSS(サイトが記事の一覧を決まった形で配信するしくみ)で記事を取る部分のみ担当(BBC、Bloomberg を足すときに使う。`1requirements.md`)
   settings.py .env と環境変数から設定を読む部分のみ担当
 ------------
 test/
@@ -131,7 +132,7 @@ backend/scheduler/scheduler.py
   buildCrontabLine          crontabの1行を作る。時刻は設定から受け取る
 ---------------------------------------
 backend/services/dependencies.py
-  HandlerDependencies       外部部品(repository, scraper, summarizer)のまとめ
+  HandlerDependencies       外部部品(repository, scraper, rssReader, summarizer)のまとめ
 
 backend/services/services.py
   getHandler                新しい順に20件を取り、4項目を検査して返す(要約済みの記事だけ)
@@ -139,6 +140,7 @@ backend/services/services.py
   registerFetchSites        取得先URLの一覧(FETCH_SITE_URLS)と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
+  fetchArticles             URLの種類に合わせて記事を取る。RSSのURLなら rssReader、そうでなければ scraper
   saveArticleIfNew          記事が新しければ保存する
   summarizeHandler          未要約の記事を1件ずつ要約して保存する
   summarizeArticle          1件の記事を要約して保存する
@@ -151,6 +153,7 @@ backend/domain/models.py
   ArticleRepository         DB操作の約束(infra/db.py が満たす)
   Summarizer                要約の約束(infra/connectAI.py が満たす)
   Scraper                   取得の約束(infra/scraper.py が満たす)
+  RssReader                 RSSでの取得の約束(infra/rssReader.py が満たす)
 
 backend/domain/HTTPreq.py
   getRule                   GET /articles で返す4項目が全て非空か検査する
@@ -159,7 +162,10 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
   isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
+  isRssFeedUrl              URLがRSSのフィードか判断する(RSS_FEED_URLS に含まれるか)
+  createArticleId           記事のURLから、Article の id(SHA-256の16進64文字)を作る。scraper.py と rssReader.py で共通に使う
   FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は The Guardian のみ
+  RSS_FEED_URLS             FETCH_SITE_URLS のうち、RSSで取るURL(定数)。今回は空。BBC の business、Bloomberg の markets・economics を足すときに入れる
   FETCH_WINDOW_HOURS        取る記事の範囲(時間)。24
 
 backend/domain/summarize.py
@@ -195,6 +201,11 @@ backend/infra/scraper.py
   runSpider                 Scrapyで1つの一覧ページを取得する
   scrapeArticles            別プロセスでScrapyを動かし、一覧ページの記事のうち24時間以内のものを取る
 
+backend/infra/rssReader.py
+  parsePublishedAt          RSSの公開日時(RFC 822形式)を、タイムゾーン付きの日時にする
+  parseRssEntries           RSSの文字列から、記事の候補(題名、本文、URL、公開日時)を集める
+  fetchRssArticles          RSSのURLを取得し、公開が24時間以内の記事を返す
+
 backend/infra/settings.py
   Settings                  設定(geminiApiKey, databaseUrl, scheduleCron)
   loadSettings              .env と環境変数から設定を読む
@@ -210,14 +221,16 @@ ArticleDetail        (backend/domain/models.py)  { id: str, title: str, summariz
 ArticleRepository    (backend/domain/models.py)  db.py の関数(getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleDetail)と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
-HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
+RssReader            (backend/domain/models.py)  fetchRssArticles と同じ形
+HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, rssReader: RssReader, summarizer: Summarizer }
+RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]。RSSで取るURLの一覧(定数)。今回は空
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
 FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は The Guardian のみ(`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ)
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
 SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int。48
 ```
 
-外部とのやり取り(`ArticleRepository`、`Summarizer`、`Scraper`)は、「窓口」として形だけを決めています。業務のコードは、この窓口を通して外部を使います。そのため、テストでは、本物の代わりに偽物の部品を渡せます。
+外部とのやり取り(`ArticleRepository`、`Summarizer`、`Scraper`、`RssReader`)は、「窓口」として形だけを決めています。業務のコードは、この窓口を通して外部を使います。そのため、テストでは、本物の代わりに偽物の部品を渡せます。
 
 書き方: `関数名(引数名: 型, ...) -> 戻り値の型` の次の行に、失敗したときの動きを書く。順番と範囲は5章と同じにする。理由: 2つの章で、関数の数が食い違わないようにするため。
 ```
@@ -262,7 +275,10 @@ backend/services/services.py
                               1件の失敗は記録して次へ進み、例外は外に出さない。取得や要約が失敗しても、終わったら summarizeHandler、deleteExpiredArticles の順に必ず呼ぶ
   fetchUrl(url, dependencies)
                               (url: str, dependencies: HandlerDependencies) -> None
-                              失敗は記録して終了する
+                              fetchArticles で取った記事を、saveArticleIfNew に渡す(保存と要約は、取得方法によらず同じ)。失敗は記録して終了する
+  fetchArticles(url, dependencies)
+                              (url: str, dependencies: HandlerDependencies) -> list[Article]
+                              isRssFeedUrl(url) が True なら rssReader の fetchRssArticles、False なら scraper の scrapeArticles で取る(早期returnで分け、入れ子のifにしない)。失敗は例外のまま伝える。理由: fetchUrl が記録するため。1つの関数は1つの目的にするため、取る処理と記録を分けた
   saveArticleIfNew(article, dependencies)
                               (article: Article, dependencies: HandlerDependencies) -> None
                               重複や空の項目がある記事は保存しない。失敗は記録して終了する
@@ -286,6 +302,10 @@ backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
                               (publishedAt: datetime, now: datetime) -> bool
                               公開から FETCH_WINDOW_HOURS 以内なら True。24時間より前、または未来の日時なら False。タイムゾーンが付いていなければ ValueError
+  isRssFeedUrl(url)           (url: str) -> bool
+                              RSS_FEED_URLS に含まれれば True。空文字は False
+  createArticleId(url)        (url: str) -> str
+                              url の SHA-256 の16進64文字。url が空なら ValueError。理由: id が空の記事を作らないため。infra 同士は呼び合えないので、共通の計算は domain に置く
   fetchRule(scrapedArticle, existingArticle)
                               (scrapedArticle: Article, existingArticle: Article | None) -> bool
                               保存してよければ True。id が重複、または title・本文が空なら False
@@ -345,6 +365,15 @@ backend/infra/scraper.py
   scrapeArticles(url)         (url: str) -> list[Article]
                               url は一覧ページ。公開が24時間以内の記事だけ返す(isWithinFetchWindow で判定。公開日時はArticleに入れない)。公開日時が読み取れない記事は飛ばす。一覧ページの取得に失敗すれば例外。個別の記事の失敗は、その記事だけ飛ばす
 
+backend/infra/rssReader.py
+  parsePublishedAt(pubDateText)
+                              (pubDateText: str) -> datetime | None
+                              RFC 822形式の日時を、タイムゾーン付きにする。読めなければ None。タイムゾーンが無ければ UTC とみなす。理由: 判定がずれないよう、必ず付けるため
+  parseRssEntries(feedText)   (feedText: str) -> list[dict]
+                              各要素は { title: str, body: str, url: str, publishedAt: datetime | None }。RSSとして読めなければ ValueError。題名や本文が無い項目は空文字(保存の可否は domain の fetchRule が決める)。公開日時が読めなければ None(タイムゾーン付きにそろえる)
+  fetchRssArticles(url)       (url: str) -> list[Article]
+                              url はRSSのURL。公開が24時間以内の記事だけ返す(isWithinFetchWindow で判定)。公開日時が None の項目は飛ばす。id は createArticleId(記事のURL)。RSSの取得に失敗すれば例外
+
 backend/infra/settings.py
   loadSettings()              () -> Settings
                               必須の環境変数が無ければ ValueError
@@ -358,6 +387,16 @@ backend/infra/settings.py
 - 別プロセスの出力(JSON)は、ASCII だけで書く。理由: 親プロセスと文字コードが違う環境(Windows)でも、読み取りに失敗しないため。
 - 設定は定数(`RETRY_TIMES`、`DOWNLOAD_DELAY`、`ROBOTSTXT_OBEY = True`)。理由: 取得先の負荷を抑え、数値を定数にするため。`robots.txt` とは、サイトが「取得してよい範囲」を示すファイルのこと。
 - FastAPI から呼ぶ場合は、別プロセスで実行する。理由: Scrapy は Twisted の reactor を使い、同じプロセスでは再起動できないため。cron から起動するなら、この問題は起きない。
+
+## 7.5 RSS 部分
+
+- 対象は BBC の business、Bloomberg の markets・economics(`1requirements.md`)。CNN は使わない。今回は RSS_FEED_URLS を空にしておき、The Guardian が動いてから足す。
+- スクレイピングはしない。記事のページは取らず、RSS の項目だけで Article を作る。理由: `1requirements.md` で、BBC・Bloomberg はスクレイピングをしないと決めたため。
+- 本文(fetchedBody)には、RSS の本文(description など)を入れる。全文ではなく、短い場合がある。AI 要約は、今の The Guardian と同じ summarizeArticle で行う。
+- RSS の取得(HTTP)は、Scrapy を使わず、標準の HTTP クライアントで行う。理由: Scrapy は別プロセスが要り、RSS 1枚の取得には重いため。`robots.txt` と各サイトの規約は、足す前に原文で確認する(`1requirements.md`)。
+- 未決(理由: 実際の RSS を見ないと決められないため):
+  - RSS の本文が短すぎて、要約の質が下がらないか。足りなければ、取得方法を見直す。
+  - RSS の解析に、ライブラリ(feedparser など)を使うか、標準の XML 解析で書くか。
 
 ## 8. TDDで進める順番
 
@@ -389,7 +428,8 @@ components/
   ArticleCard.tsx     一覧の記事1件の表示(題名のリンク、fetchedAt、summarizedBody の1行)。API は呼ばない
   ArticleTitleLink.tsx  一覧の題名の、要約のページ(`/articles/{id}`)へのリンク。移動している間は、題名の後ろに「読み込み中…」を出す。見た目は ArticleTitleLink.module.css。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
   ArticleHeader.tsx   題名と取得日時の1行。ArticleCard、ArticleSummaryView、ArticleSourceView で共通に使う。題名は、文字でもリンクでも入れられる(理由：見た目をそろえ、修正を1か所にするため)
-  ArticleSummaryLoader.tsx  lib から記事1件を取り、ArticleSummaryView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
+  ArticleSummaryLoader.tsx  lib から記事1件と、次の記事(一覧から探す)を取り、ArticleSummaryView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
+  NextArticle.tsx     要約のページの下の「次の記事」の表示(区切り線、ラベル、ArticleHeader に ArticleTitleLink を入れる)。見た目は NextArticle.module.css。API は呼ばない
   ArticleSourceLoader.tsx   lib から記事1件を取り、ArticleSourceView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
   BackToSummaryLink.tsx  「要約に戻る」のリンク。LinkButton に、リンク先 `/articles/{id}` と文字を渡す。ArticleSourceView が使う
   BackToTopLink.tsx   「トップページに戻る」のリンク。LinkButton に、リンク先 `/` と文字を渡す。ArticleSummaryView、取得失敗の表示、not-found.tsx で共通に使う(理由: 複数の場所で同じものを使い、修正を1か所にするため)
@@ -397,6 +437,7 @@ components/
   LinkButton.module.css  ボタンに見えるリンクの見た目。LinkButton だけが使う
   SiteHeading.tsx     見出し「海外ニュース要約」。`/` へのリンクにする。見た目(下線・字体)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、articles/[id]/source/page.tsx、not-found.tsx で共通に使う(理由：4か所で同じものを使い、修正を1か所にするため)。API は呼ばない
   StatusMessage.tsx   0件・エラーの文。左に線を引いた見た目(StatusMessage.module.css)で出す。ArticleList、ArticleSummaryLoader、ArticleSourceLoader が使う(理由：0件とエラーの見た目を、1か所にするため)。API は呼ばない
+  cachedArticles.ts   記事の取得結果を、サーバー側に一定時間ためる(Next.js の `"use cache"`)。lib の fetchArticles と fetchArticleDetail を、ためる付きで呼ぶ。ArticleList、ArticleSummaryLoader、ArticleSourceLoader が使う(理由：ためる処理を1か所にし、lib に Next.js を持ち込まないため)。API の検証や整形はしない
   siteTitle.ts        サイトの名前(定数 SITE_TITLE)。見出しとタブの題名で共通に使う(理由: 修正を1か所にするため)
   SourceLink.tsx      「元ソースを見る」のリンク(`/articles/{id}/source`)。ArticleSummaryView が使う。LinkButton に、リンク先と、移動している間は「読み込み中…」になる文字を渡す。ブラウザ側で動く部品('use client'。理由: useLinkStatus がブラウザ側でしか使えないため)。API は呼ばない
 ------------
@@ -427,13 +468,13 @@ flowchart TD
 | ディレクトリ | 役割 | 依存してよい先 | 依存してはいけない先 |
 | --- | --- | --- | --- |
 | `app` | 画面の組み立て | `components` | `lib` |
-| `components` | 表示。記事の取得は `ArticleList`、`ArticleSummaryLoader`、`ArticleSourceLoader` だけが `lib` を呼ぶ。他の部品は `lib` の型だけを使う | `lib` | `app` |
+| `components` | 表示。記事の取得は `ArticleList`、`ArticleSummaryLoader`、`ArticleSourceLoader` だけが、`cachedArticles` 経由で `lib` を呼ぶ。`cachedArticles` は `lib` の取得関数を呼ぶ。他の部品は `lib` の型だけを使う | `lib` | `app` |
 | `lib` | API通信、受け取った値の検証、表示用の日時の整形 | なし | `app`、`components`、React、Next.js |
 
 ルール:
 1. `lib` は、React と Next.js を import しない。理由: 画面の部品を替えても、通信と検証のテストが壊れないようにするため。
-2. `fetch` で backend を呼ぶのは `lib/articles.ts` だけ。理由: URL と検証を1か所にして、API の変更に強くするため。
-3. 表示専用の部品(`ArticleCard`、`ArticleHeader`、`ArticleListView`、`ArticleSummaryView`、`ArticleSourceView`)は、`lib` から型(`Article`、`ArticleDetail`)だけを import し、関数は呼ばない。日時の整形(`formatFetchedAt`)は `lib` が応答を読むときに行い、部品は整形済みの文字列(`fetchedAtText`)を表示するだけにする。理由: 表示部品を、渡したデータだけでテストできるようにするため。
+2. `fetch` で backend を呼ぶのは `lib/articles.ts` だけ。理由: URL と検証を1か所にして、API の変更に強くするため。`"use cache"` と `cacheLife` は、`components/cachedArticles.ts` だけに書く。理由: ためる処理を1か所にし、`lib` が Next.js を import しない(ルール1)ようにするため。
+3. 表示専用の部品(`ArticleCard`、`ArticleHeader`、`ArticleListView`、`ArticleSummaryView`、`ArticleSourceView`、`NextArticleView`)は、`lib` から型(`Article`、`ArticleDetail`)だけを import し、関数は呼ばない。日時の整形(`formatFetchedAt`)は `lib` が応答を読むときに行い、部品は整形済みの文字列(`fetchedAtText`)を表示するだけにする。理由: 表示部品を、渡したデータだけでテストできるようにするため。
 4. `app` は、データの取得も整形もしない。理由: 画面の組み立てと、データの扱いを混ぜないため。
 5. API の URL は `getApiBaseUrl` 経由でのみ取得し、コードに書かない(`2system-design.md` の「ハードコード禁止」)。理由: 環境ごとに変わるため。
 6. 違反は、テストで検出する。たとえば `lib` の import を調べるテストを書く。理由: 規則を、人の注意だけに頼らないため。
@@ -461,7 +502,7 @@ frontend/app/articles/[id]/not-found.tsx
   ArticleNotFound       「記事が見つかりません。記事は、要約から48時間たつと削除されます。」と「トップページに戻る」を出す
 ---------------------------------------
 frontend/components/ArticleList.tsx
-  ArticleList           lib から記事を取り、ArticleListView に渡す。取得に失敗したらエラー文を出す
+  ArticleList           cachedArticles の getCachedArticles で記事を取り、ArticleListView に渡す。これまで通り、リクエストのときに取る(`await connection()` は残す。理由：ビルド時に backend へ取りに行かないため)。取得に失敗したらエラー文を出す
   ArticleListView       記事の配列を一覧にする。0件なら案内文を出す。取得はしない
 
 frontend/components/ArticleCard.tsx
@@ -493,24 +534,34 @@ frontend/components/ArticleHeader.tsx
 
 frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader  lib から記事1件を取り、ArticleSummaryView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
-  ArticleSummaryView    要約1件の表示(ArticleHeader、summarizedBody の全文、左に BackToTopLink・右に SourceLink のボタンの行)。取得はしない
+  ArticleSummaryView    要約1件の表示(ArticleHeader、区切り線、summarizedParagraphs を段落ごとの p、左に BackToTopLink・右に SourceLink のボタンの行、次の記事があれば NextArticleView)。取得はしない
   getArticleSummaryTitle lib から記事1件を取り、タブの題名の文字列を作る
+  loadNextArticle       lib から記事一覧を取り、次の記事を返す。取得に失敗したら、ログに残して null を返す(理由：次の記事は補足なので、失敗で要約のページを壊さないため。6screen-design.md の6章)
+
+frontend/components/NextArticle.tsx
+  NextArticleView       次の記事の表示(区切り線、「次の記事」、ArticleHeader に ArticleTitleLink を入れた題名と日時)。取得はしない
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   lib から記事1件を取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
-  ArticleSourceView     元ソース1件の表示(ArticleHeader、fetchedBody、BackToSummaryLink)。取得はしない
+  ArticleSourceView     元ソース1件の表示(ArticleHeader、区切り線、fetchedBody、BackToSummaryLink)。取得はしない
   getArticleSourceTitle lib から記事1件を取り、タブの題名の文字列を作る
+---------------------------------------
+frontend/components/cachedArticles.ts
+  getCachedArticles       lib の fetchArticles を、ためる付きで呼ぶ
+  getCachedArticleDetail  lib の fetchArticleDetail を、ためる付きで呼ぶ
 ---------------------------------------
 frontend/lib/articles.ts
   getApiBaseUrl         接続先URLを返す。環境変数 API_BASE_URL、なければ既定値
   fetchArticles         backend の GET /articles を呼ぶ。通信のみ担当
   parseArticles         応答を記事の配列にする(各記事に、formatFetchedAt の結果を fetchedAtText として付ける)。1件でも不正なら例外
   isArticle             1件が、4項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
-  formatFetchedAt       fetchedAt を、日本時間の「2026/12/28 17:00」の形の文字列にする
+  formatFetchedAt       fetchedAt を、日本時間の「2026年12月28日 17:00」の形の文字列にする
+  findNextArticle       記事の配列から、指定した id の1つ後ろの記事を探す。通信はしない
   fetchArticleDetail    backend の GET /articles/{id} を呼ぶ。通信のみ担当
   parseArticleDetail    応答を記事1件にする(fetchedAtText を付ける)。不正なら例外
   isArticleDetail       応答が、5項目とも空でない文字列で、fetchedAt が日時として読めるか調べる
   isValidDateText       文字列が日時として読めるか調べる。isArticle と isArticleDetail で共通に使う(理由：同じ検査を2か所に書かないため)
+  splitParagraphs       要約の文字列を、改行で段落の配列に分ける
 ```
 
 `ArticleList` と `ArticleListView` を分ける理由: 取得(通信)と表示を分け、表示だけを、偽の記事でテストできるようにするためです。
@@ -579,25 +630,40 @@ frontend/components/ArticleHeader.tsx
 
 frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
-                              ArticleSourceLoader と同じ。null なら notFound()、それ以外の例外ならエラー文の要素を返す
-  ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
-                              summarizedBody の全文と、左に BackToTopLink・右に SourceLink のボタンの行を出す
+                              ArticleSourceLoader と同じ。null なら notFound()、それ以外の例外ならエラー文の要素を返す。成功なら、loadNextArticle の結果を nextArticle として ArticleSummaryView に渡す
+  ArticleSummaryView(props)   ({ detail: ArticleDetail, nextArticle: Article | null }) -> JSX.Element
+                              ArticleHeader の下に区切り線、summarizedParagraphs を1段落ずつ p で出し、左に BackToTopLink・右に SourceLink のボタンの行を出す。分けるのは lib。理由: formatFetchedAt と同じく、部品は整形しないため。nextArticle があれば、ボタンの行の下に NextArticleView を出す。null なら何も出さない
+  loadNextArticle(id)         (id: string) -> Promise<Article | null>
+                              getCachedArticles の結果を findNextArticle に渡す。例外は投げず、ログに残して null を返す
+                              ArticleSummaryLoader は、getCachedArticleDetail と loadNextArticle を同時に始める。理由: 2つの通信を順に待つと、表示が遅くなるため
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
                               成功なら「記事名 - 海外ニュース要約」。null なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」
 
+frontend/components/NextArticle.tsx
+  NextArticleView(props)      ({ article: Article }) -> JSX.Element
+                              区切り線、「次の記事」のラベル、ArticleHeader(題名は ArticleTitleLink)を出す。要約の1行は出さない(6screen-design.md の3章)
+
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
-                              fetchArticleDetail が null なら notFound() を呼ぶ(Next.js が特別な例外を投げ、ArticleNotFound が出る。HTTPステータスは200のままで、noindex が入る)。それ以外の例外のときは、例外を投げず、エラー文の要素を返す(詳細は画面に出さず、ログに残す)
+                              getCachedArticleDetail が null なら notFound() を呼ぶ(Next.js が特別な例外を投げ、ArticleNotFound が出る。HTTPステータスは200のままで、noindex が入る)。それ以外の例外のときは、例外を投げず、エラー文の要素を返す(詳細は画面に出さず、ログに残す)
   ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
-                              fetchedBody と BackToSummaryLink を出す
+                              ArticleHeader の下に区切り線、fetchedBody と BackToSummaryLink を出す
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
                               成功なら「記事名(元ソース) - 海外ニュース要約」。null(見つからない)なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」(例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため)
                               ページ本体と同じ記事を取るが、Next.js は同じリクエスト中の同じ fetch をまとめる(メモ化)ので、backend への通信は1回で済む(Next.js の docs `glossary.md` の Memoization。同じURL・同じ options の GET が対象)
 ---------------------------------------
+frontend/components/cachedArticles.ts
+  getCachedArticles(baseUrl)  (baseUrl: string) -> Promise<Article[]>
+                              `"use cache"` を付け、`cacheLife({ stale: 60, revalidate: 600, expire: 86400 })` を呼ぶ。中身は fetchArticles(baseUrl) の結果をそのまま返す。例外はためず、そのまま投げる。数字は定数にする(CACHE_STALE_SECONDS、CACHE_REVALIDATE_SECONDS、CACHE_EXPIRE_SECONDS)。baseUrl がキャッシュのキーに入る
+  getCachedArticleDetail(baseUrl, id)
+                              (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
+                              getCachedArticles と同じ設定。中身は fetchArticleDetail(baseUrl, id) の結果をそのまま返す(null もためる)。baseUrl と id がキャッシュのキーに入る
+                              stale(60秒)は、ブラウザがサーバーに聞かずに使ってよい時間。理由: Next.js の既定の5分だと、更新の反映が遅れるため
+
 frontend/lib/articles.ts
   type Article                { id: string, title: string, summarizedBody: string, fetchedAt: string, fetchedAtText: string }
-  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string }
-                              fetchedAt は API が返したISO 8601の文字列。fetchedAtText は、lib が付ける日本時間の表示用(API は返さない)
+  type ArticleDetail          { id: string, title: string, summarizedBody: string, fetchedBody: string, fetchedAt: string, fetchedAtText: string, summarizedParagraphs: string[] }
+                              fetchedAt は API が返したISO 8601の文字列。fetchedAtText は、lib が付ける日本時間の表示用(API は返さない)。summarizedParagraphs は、lib が splitParagraphs で summarizedBody から作る表示用(API は返さない)
 
   getApiBaseUrl()             () -> string
   fetchArticles(baseUrl)      (baseUrl: string) -> Promise<Article[]>
@@ -607,16 +673,21 @@ frontend/lib/articles.ts
   isArticle(item)             (item: unknown) -> item is Article
                               4項目とも空でない文字列で、fetchedAt が日時として読めれば true
   formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
-                              日本時間(Asia/Tokyo)の「yyyy/MM/dd HH:mm」にする。日時として読めなければ例外(isArticle、isArticleDetail で検査済みのため、通常は起きない)。parseArticles と parseArticleDetail だけが呼ぶ(部品は呼ばない)
+                              日本時間(Asia/Tokyo)の「yyyy年M月d日 H:mm」にする(月・日・時は0を付けない、分は2桁。例:「2027年1月2日 8:00」)。日時として読めなければ例外(isArticle、isArticleDetail で検査済みのため、通常は起きない)。parseArticles と parseArticleDetail だけが呼ぶ(部品は呼ばない)
+  findNextArticle(articles, id)
+                              (articles: Article[], id: string) -> Article | null
+                              articles の中で id が一致する記事の、1つ後ろの記事を返す。一致する記事が最後なら null。一致する記事が無ければ null。理由: 削除済みや20件より古い記事では、次を決められないため
   fetchArticleDetail(baseUrl, id)
                               (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               404 なら null(理由: 削除済みの記事は、異常ではなく普通に起きるため)。404 と 2xx 以外は例外。id は URL に入れる前にエンコードする(理由: id に記号が混ざっても、別のURLにならないようにするため)
   parseArticleDetail(data)    (data: unknown) -> ArticleDetail
-                              不正なら例外。fetchedAtText を付ける
+                              不正なら例外。fetchedAtText と summarizedParagraphs を付ける。段落が0個(要約が空白と改行だけ)なら例外。理由: 空の要約を出すと、欠けたことに気づけないため。取得失敗と同じ表示になる
   isArticleDetail(item)       (item: unknown) -> item is ArticleDetail
                               5項目とも空でない文字列で、fetchedAt が日時として読めれば true
   isValidDateText(text)       (text: string) -> boolean
                               日時として読めれば true
+  splitParagraphs(text)       (text: string) -> string[]
+                              1つ以上続く改行(\n、\r\n)で分け、各段落の前後の空白を除き、空の段落は捨てる。改行が無ければ1要素の配列。空白だけなら空の配列
 ```
 
 `unknown` を使う理由: API の応答は、実行するまで中身が分からないためです。`isArticle` と `parseArticles` で確かめてから `Article` として扱います。
@@ -634,13 +705,13 @@ frontend/lib/articles.ts
 | 順 | 対象 | 先に書くテスト(成功 / 失敗) |
 |---|---|---|
 | 1 | `lib`: `isValidDateText` | ISO 8601の日時は true / 日時でない文字列は false |
-| 2 | `lib`: `formatFetchedAt` | UTCの日時が、日本時間の「yyyy/MM/dd HH:mm」になる(日付をまたぐ場合を含む)/ 日時でなければ例外 |
+| 2 | `lib`: `formatFetchedAt`、`findNextArticle` | UTCの日時が、日本時間の「yyyy年M月d日 H:mm」になる(日付をまたぐ場合、月・日・時が1桁で0が付かない場合、分が1桁で0が付く場合を含む)/ 日時でなければ例外。findNextArticle は、途中の記事なら1つ後ろの記事 / 最後の記事、一致する id が無い、空の配列なら null |
 | 3 | `lib`: `isArticle`、`parseArticles` | 4項目が揃えば `fetchedAtText` 付きの配列 / 項目が空、型が違う、配列でない、日時が読めないなら例外 |
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
-| 5 | `lib`: `isArticleDetail`、`parseArticleDetail` | 5項目が揃えば `fetchedAtText` 付き / 項目が空、型が違う、日時が読めないなら例外 |
+| 5 | `lib`: `isArticleDetail`、`parseArticleDetail`、`splitParagraphs` | 5項目が揃えば `fetchedAtText` と `summarizedParagraphs` 付き。splitParagraphs は、改行(1つ・2つ以上・`\r\n`)で分かれ、前後の空白が除かれ、改行が無ければ1要素 / 項目が空、型が違う、日時が読めない、要約が空白と改行だけなら例外。splitParagraphs は、空白だけなら空の配列 |
 | 6 | `lib`: `fetchArticleDetail` | 200 で記事1件 / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
 | 7 | `components`: `ArticleHeader`、`LinkButton`、`ArticleTitleLink`、`SourceLink`、`BackToTopLink`、`BackToSummaryLink`、`ArticleCard` | ArticleCard は、題名のリンク先が `/articles/{id}`、日時・要約が出て、ボタンが無い / 長い題名でも日時が出る。ArticleHeader は、文字でもリンクでも h2 の中に題名が出る。ArticleTitleLink は、移動中なら題名と「読み込み中…」の両方、そうでなければ題名だけ。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない(失敗側)。SourceLink は、行き先が `/articles/{id}/source` で、移動中(pending)なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。BackToSummaryLink は、「要約に戻る」で、行き先が `/articles/{id}`。SiteHeading は、見出し(h1)の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない(0件を alert にしない) |
-| 8 | `components`: `ArticleListView`、`ArticleList` | 記事が並ぶ / 0件で案内文(StatusMessage、role なし)。取得に失敗したらエラー文(StatusMessage、`role="alert"`)で、詳細は出ない |
-| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・要約の全文・「トップページに戻る」と「元ソースを見る」が、この順で出る。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・英語の本文(`lang="en"`)・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
+| 8 | `components`: `cachedArticles`(`getCachedArticles`、`getCachedArticleDetail`)、`ArticleListView`、`ArticleList` | cachedArticles は、`next/cache` の `cacheLife` を偽物に差し替えて試す。lib の結果をそのまま返し、引数(baseUrl、id)をそのまま lib に渡し、`cacheLife` を 60・600・86400秒で呼ぶ。getCachedArticleDetail は null もそのまま返す / lib が例外を投げたら、そのまま投げる。`"use cache"` が実際に効くかは、単体テストでは確かめられないので、本物の `next build` と `next start` で、2回目の取得が速いことを見る(理由:jsdom は Next.js のキャッシュを持たないため)。ArticleList は、記事が並ぶ / 0件で案内文(StatusMessage、role なし)。取得に失敗したらエラー文(StatusMessage、`role="alert"`)で、詳細は出ない |
+| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・区切り線・要約の段落(段落の数だけ p)・「トップページに戻る」と「元ソースを見る」・次の記事(「次の記事」と、リンク先が `/articles/{次のid}` の題名と日時)が、この順で出る。nextArticle が null なら「次の記事」が出ない。loadNextArticle は、次の記事を返す / 一覧の取得に失敗したら null で、例外を投げない。一覧の取得に失敗しても、要約は出る。NextArticleView は、ラベル・題名のリンク・日時が出て、要約の1行は出ない。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・区切り線・英語の本文(`lang="en"`)・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
 | 10 | `app`: `Home`、`ArticleSummaryPage`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧(または要約、元ソース)が並ぶ。見出しの中のリンクの行き先が `/`(4画面とも)。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSummaryTitle(元ソースは getArticleSourceTitle)の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSummaryPage` と `ArticleSourcePage` は Suspense で包まない。`ArticleNotFound` の案内文には、0件・エラーの見た目(StatusMessage。左に線を引いた、状態を知らせる文の部品)を付けない |
 | 11 | 依存ルール | `lib` が React と Next.js を import していない / 表示専用の部品が `lib` の関数を import していない |

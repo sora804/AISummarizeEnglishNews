@@ -26,6 +26,20 @@ AISermerizeEnglishNews は、海外の経済・政治ニュースを集め、AI 
 
 BBC はやめました。理由: BBC の `robots.txt` が Scrapy をサイト全体で禁止しており、1件も取れないためです(2026-12-27 に確認)。
 
+#### 追加候補サイトの取得方法(Google ドキュメント「AI要約変更設計」より)
+
+RSS は、サイトが記事の一覧を決まった形式で配信するしくみです。ページを読み取る(スクレイピング)より、取得先への負担が小さくなります。
+
+| 取得元 | RSS | スクレイピング | AI要約 |
+|---|---|---|---|
+| BBC | business(https://feeds.bbci.co.uk/news/business/rss.xml) | しない | The Guardian と同じ方法 |
+| Bloomberg | markets(https://feeds.bloomberg.com/markets/news.rss)／economics(https://feeds.bloomberg.com/economics/news.rss) | しない | The Guardian と同じ方法 |
+
+- CNN は取得しません。理由: RSS が更新停止で使えず、スクレイピングもしないため、取得する手段がないからです。
+- AI 要約は、今の The Guardian と同じ方法で行います。理由: 要約の処理を、サイトごとに分けないためです。「AI で要約する」の節を参照してください。
+- 今回取得するのは、これまで通り The Guardian のみです。BBC と Bloomberg は、The Guardian で動いてから足します。
+- `robots.txt`(サイトが、取得してよいページを書いたファイル)と各サイトの規約の原文は、未確認です。足す前に原文で確認します。理由: 上の表は、原文を見て書いたものではないためです。
+
 ### 記事を保存する
 
 取得した記事は、データベースに保存します。同じ記事を二重に保存しないようにします。重複の判定方法は、`2system-design.md` に書いています。
