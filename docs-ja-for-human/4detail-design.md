@@ -162,10 +162,11 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
   isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
+  isArticlePageUrl          記事のページのURLか判断する(動画のページは記事ではない)
   isRssFeedUrl              URLがRSSのフィードか判断する(RSS_FEED_URLS に含まれるか)
   createArticleId           記事のURLから、Article の id(SHA-256の16進64文字)を作る。scraper.py と rssReader.py で共通に使う
-  FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は The Guardian のみ
-  RSS_FEED_URLS             FETCH_SITE_URLS のうち、RSSで取るURL(定数)。今回は空。BBC の business、Bloomberg の markets・economics を足すときに入れる
+  FETCH_SITE_URLS           取得先URLの一覧(定数)。今回は The Guardian と、RSSで取る3件
+  RSS_FEED_URLS             FETCH_SITE_URLS のうち、RSSで取るURL(定数)。今回は BBC の business、Bloomberg の markets・economics の3件
   FETCH_WINDOW_HOURS        取る記事の範囲(時間)。24
 
 backend/domain/summarize.py
@@ -223,9 +224,9 @@ Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
 RssReader            (backend/domain/models.py)  fetchRssArticles と同じ形
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, rssReader: RssReader, summarizer: Summarizer }
-RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]。RSSで取るURLの一覧(定数)。今回は空
+RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]。RSSで取るURLの一覧(定数)。今回は3件(`https://feeds.bbci.co.uk/news/business/rss.xml`、`https://feeds.bloomberg.com/markets/news.rss`、`https://feeds.bloomberg.com/economics/news.rss`)
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
-FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は The Guardian のみ(`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ)
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧(定数)。今回は The Guardian(`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ)と、RSS_FEED_URLS の3件
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
 SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int。48
 ```
@@ -302,6 +303,8 @@ backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
                               (publishedAt: datetime, now: datetime) -> bool
                               公開から FETCH_WINDOW_HOURS 以内なら True。24時間より前、または未来の日時なら False。タイムゾーンが付いていなければ ValueError
+  isArticlePageUrl(url)       (url: str) -> bool
+                              URLの区切り(`/` で分けた部分)に `video` または `videos` があれば False。無ければ True。空文字は False。理由: 動画には要約する文章が無いため。The Guardian の `NON_ARTICLE_PATH_SEGMENTS` とは別に、RSS用の決まりを domain に置く。infra 同士は呼び合えないため
   isRssFeedUrl(url)           (url: str) -> bool
                               RSS_FEED_URLS に含まれれば True。空文字は False
   createArticleId(url)        (url: str) -> str
@@ -370,9 +373,9 @@ backend/infra/rssReader.py
                               (pubDateText: str) -> datetime | None
                               RFC 822形式の日時を、タイムゾーン付きにする。読めなければ None。タイムゾーンが無ければ UTC とみなす。理由: 判定がずれないよう、必ず付けるため
   parseRssEntries(feedText)   (feedText: str) -> list[dict]
-                              各要素は { title: str, body: str, url: str, publishedAt: datetime | None }。RSSとして読めなければ ValueError。題名や本文が無い項目は空文字(保存の可否は domain の fetchRule が決める)。公開日時が読めなければ None(タイムゾーン付きにそろえる)
+                              各要素は { title: str, body: str, url: str, publishedAt: datetime | None }。url は、`?` 以降(クエリ文字列)を除いた記事のURL。理由: 同じ記事のURLを、1つにそろえるため(`2system-design.md`)。RSSとして読めなければ ValueError。題名や本文が無い項目は空文字(保存の可否は domain の fetchRule が決める)。公開日時が読めなければ None(タイムゾーン付きにそろえる)
   fetchRssArticles(url)       (url: str) -> list[Article]
-                              url はRSSのURL。公開が24時間以内の記事だけ返す(isWithinFetchWindow で判定)。公開日時が None の項目は飛ばす。id は createArticleId(記事のURL)。RSSの取得に失敗すれば例外
+                              url はRSSのURL。公開が24時間以内の記事だけ返す(isWithinFetchWindow で判定)。公開日時が None の項目と、isArticlePageUrl が False の項目(動画のページ)は飛ばす(log に残す)。id は createArticleId(記事のURL)。RSSの取得に失敗すれば例外
 
 backend/infra/settings.py
   loadSettings()              () -> Settings
@@ -390,12 +393,12 @@ backend/infra/settings.py
 
 ## 7.5 RSS 部分
 
-- 対象は BBC の business、Bloomberg の markets・economics(`1requirements.md`)。CNN は使わない。今回は RSS_FEED_URLS を空にしておき、The Guardian が動いてから足す。
+- 対象は BBC の business、Bloomberg の markets・economics(`1requirements.md`)。CNN は使わない。今回の一覧に入れる(2027-01-02)。
 - スクレイピングはしない。記事のページは取らず、RSS の項目だけで Article を作る。理由: `1requirements.md` で、BBC・Bloomberg はスクレイピングをしないと決めたため。
 - 本文(fetchedBody)には、RSS の本文(description など)を入れる。全文ではなく、短い場合がある。AI 要約は、今の The Guardian と同じ summarizeArticle で行う。
 - RSS の取得(HTTP)は、Scrapy を使わず、標準の HTTP クライアントで行う。理由: Scrapy は別プロセスが要り、RSS 1枚の取得には重いため。`robots.txt` と各サイトの規約は、足す前に原文で確認する(`1requirements.md`)。
 - 未決(理由: 実際の RSS を見ないと決められないため):
-  - RSS の本文が短すぎて、要約の質が下がらないか。足りなければ、取得方法を見直す。
+  - RSS の本文が短すぎて、要約の質が下がらないか(2027-01-02 の確認で、本文は100〜430文字)。足りなければ、取得方法を見直す。
   - RSS の解析に、ライブラリ(feedparser など)を使うか、標準の XML 解析で書くか。
 
 ## 8. TDDで進める順番
