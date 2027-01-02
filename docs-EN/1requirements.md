@@ -20,11 +20,11 @@ We start with sites from the US and the UK: BBC, CNN, Reuters, Financial Times, 
 
 We fetch only the part of each site that is free to read.
 
-This time we fetch only The Guardian. Reason: we first run the whole flow, from fetching to summarizing, on one site to check it. We add other sites after it works with The Guardian.
+We fetch The Guardian (by scraping), and BBC and Bloomberg (by RSS). We added BBC and Bloomberg on 2027-01-02. Reason: the flow from fetching to summarizing now works with The Guardian. We add other sites later.
 
 The page we fetch is `https://www.theguardian.com/uk/business` (UK business). From the articles on this page, we take only those published within the last 24 hours.
 
-We dropped BBC. Reason: the `robots.txt` of BBC forbids Scrapy on the whole site, so we could not get even one article (checked on 2026-12-27).
+We dropped scraping BBC. Reason: the `robots.txt` of BBC forbids Scrapy on the whole site, so we could not get even one article (checked on 2026-12-27). We fetch BBC by RSS, as described below.
 
 #### How to fetch the candidate sites (from the Google Doc "AI要約変更設計")
 
@@ -35,7 +35,8 @@ We dropped BBC. Reason: the `robots.txt` of BBC forbids Scrapy on the whole site
 
 - We do not fetch CNN. Reason: its RSS has stopped updating and we do not scrape, so there is no way to get its articles.
 - The AI summary is done in the same way as now for The Guardian. Reason: so that the summary process is not split by site. See "Summarize with AI".
-- This time we still fetch only The Guardian. We add BBC and Bloomberg after it works with The Guardian.
+- This time we fetch BBC business and Bloomberg markets / economics by RSS (added on 2027-01-02, by the user's instruction).
+- The original design (the Google Doc) said Bloomberg's AI summary is "not allowed until we get consent". We changed it to "the same way as The Guardian" and decided to fetch it (the user's instruction). We have not checked whether the terms allow this.
 - We have not checked the original text of each site's `robots.txt` and terms. We check them before adding a site. Reason: the table above was not written from the original texts.
 
 ### Save articles

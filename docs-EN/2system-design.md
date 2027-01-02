@@ -15,7 +15,7 @@ The system handles three areas.
 - url (the type is undecided. The constraints do not allow duplicates or empty strings)
 
 ### Registering the URLs to fetch
-The content of the fetchSite table is made the same as the list written in the code (the constant `FETCH_SITE_URLS`). This time the list has only The Guardian (`1requirements.md`).
+The content of the fetchSite table is made the same as the list written in the code (the constant `FETCH_SITE_URLS`). This time the list has The Guardian and three sites fetched by RSS (BBC business, and Bloomberg markets / economics) (`1requirements.md`).
 
 Every time `run_scheduler.py` runs, right after the tables are created, the table is made the same as the list. We do not need to INSERT by hand.
 - A URL that is in the list but not in the table is added.
@@ -24,7 +24,11 @@ Every time `run_scheduler.py` runs, right after the tables are created, the tabl
 - Only the rows of fetchSite are deleted. Articles already saved are not deleted. Reason: to keep the saved articles and summaries in the list.
 - On failure, it stops with the exception as it is. The additions and deletions are committed together in one step. Reason: to avoid a state where only part of the change is done.
 
-This time the list (`FETCH_SITE_URLS`) has only one URL: `https://www.theguardian.com/uk/business`. This is not an article. It is a page that lists articles.
+This time the list (`FETCH_SITE_URLS`) has these four URLs:
+- `https://www.theguardian.com/uk/business` (not an article, but a page that lists articles. Fetched by scraping)
+- `https://feeds.bbci.co.uk/news/business/rss.xml` (RSS)
+- `https://feeds.bloomberg.com/markets/news.rss` (RSS)
+- `https://feeds.bloomberg.com/economics/news.rss` (RSS)
 
 Reason: if we INSERT URLs by hand, every environment needs manual work, and production (Cloud SQL) needs it every time. If it is in the code, Git keeps the history, and every environment gets the same result.
 
@@ -45,15 +49,16 @@ Reason: if we INSERT URLs by hand, every environment needs manual work, and prod
 - Duplicates are still judged by id (the hash of the URL). Even if we take 24 hours of articles every day, the same article is saved only once.
 
 ### Range to fetch (sites fetched by RSS)
-How to fetch BBC business and Bloomberg markets / economics when we add them (`1requirements.md`). They are not in the list (`FETCH_SITE_URLS`) this time. We add them after The Guardian works.
+How to fetch BBC business and Bloomberg markets / economics (`1requirements.md`). They are in the list (`FETCH_SITE_URLS`) this time (2027-01-02).
 - Method: we do not follow a list page. We get the RSS URL once, and read the title, body, article URL, and publication time from each item. Reason: we decided not to scrape.
 - Flow: get the RSS → read the publication time of each item and drop items older than 24 hours → pass the rest to the existing flow (save, summarize). How we count 24 hours, and that the publication time is not saved, are the same as in "Range to fetch (The Guardian UK business)" above.
 - The body (fetchedBody) is the body in the RSS. It is not the full article, and it can be short. Reason: we do not get the article page.
 - An item whose publication time cannot be read is skipped, not saved. It is written to the log. Reason: same as The Guardian.
-- The id is the hash of the article URL, calculated in the same way as for The Guardian. Reason: so that the duplicate check is the same whatever the fetch method.
+- The id is the hash of the article URL, calculated in the same way as for The Guardian. Reason: so that the duplicate check is the same whatever the fetch method. But for an article URL from RSS, we remove everything from `?` (the query string) before using it. Reason: the URLs of BBC have `?at_medium=RSS&at_campaign=rss`, so the URL of the same article would change depending on how we get it (checked on 2027-01-02).
 - Saving, summarizing, and deleting old articles are the same whatever the fetch method. Reason: so that the summary process is not split by site.
 - Which URLs are fetched by RSS is decided by the constant `RSS_FEED_URLS` in the code. Only the URLs in `FETCH_SITE_URLS` that are also in this constant are fetched as RSS. Reason: we keep one list of sources, without adding to the fetchSite table.
-- Note: if the RSS body is short, the quality of the summary may go down. We decide after looking at the real RSS (Undecided in `4detail-design.md`, chapter 7.5).
+- Note: the RSS body is short (checked on 2027-01-02: about 100 characters for BBC, and about 170 to 430 for Bloomberg; one or two sentences). The quality of the summary may go down. We watch how it goes (Undecided in `4detail-design.md`, chapter 7.5).
+- We do not take video pages (decided on 2027-01-02). If a part of the article URL (split by `/`) is `video` or `videos`, we skip that item and write it to the log. Reason: Bloomberg markets has video items mixed in, with `/news/videos/` in the URL. A video has no text to summarize, and The Guardian's videos are not taken either.
 - Note: fetching can stop working (the RSS stops updating, the URL changes, or the terms change). We do not fetch CNN because its RSS has stopped updating.
 - For the functions, see `4detail-design.md` (`infra/rssReader.py`).
 

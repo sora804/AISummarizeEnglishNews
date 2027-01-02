@@ -11,14 +11,18 @@ id(unique, not null), url()
 url は、重複と空文字を入れられない制約にしている
 
 ### 取得先URLの登録
-fetchSiteテーブルの中身は、コードに書いた一覧(定数 `FETCH_SITE_URLS`)と同じにする。今回の一覧は The Guardian のみ（`1requirements.md`）
+fetchSiteテーブルの中身は、コードに書いた一覧(定数 `FETCH_SITE_URLS`)と同じにする。今回の一覧は、The Guardian と、RSSで取る3件（BBC の business、Bloomberg の markets・economics）（`1requirements.md`）
 run_scheduler.py の実行のたびに、テーブルを作った直後に、一覧と同じにする。手でINSERTしなくてよい
 - 一覧にあって、テーブルに無いURLは、追加する
 - テーブルにあって、一覧に無いURLは、削除する（理由：取得をやめたサイトを、一覧から消すだけで反映するため。手で消し忘れて、取り続けないようにするため）
 - 何度実行しても、結果は同じ（理由：実行のたびに呼ぶため、重複して入ったり、エラーになったりしないように）
 - 削除するのは fetchSite の行だけ。取得済みの Article は消さない（理由：保存した記事と要約を、一覧に残すため）
 - 失敗したときは、例外のまま止める。追加と削除は、まとめて1回で確定する（理由：途中までしか変わらない状態にしないため）
-今回の一覧（`FETCH_SITE_URLS`）: `https://www.theguardian.com/uk/business` の1件だけ。これは記事ではなく、記事の一覧ページ
+今回の一覧（`FETCH_SITE_URLS`）: 次の4件。
+- `https://www.theguardian.com/uk/business`（記事ではなく、記事の一覧ページ。スクレイピングで取る）
+- `https://feeds.bbci.co.uk/news/business/rss.xml`（RSS）
+- `https://feeds.bloomberg.com/markets/news.rss`（RSS）
+- `https://feeds.bloomberg.com/economics/news.rss`（RSS）
 理由：URLを手でINSERTする方法だと、環境ごとに手作業が要り、本番(Cloud SQL)でも毎回やる必要があるため。コードにすると、Gitに履歴が残り、どの環境でも同じ結果になる
 
 ### 取得の範囲（The Guardian UK business）
@@ -38,15 +42,16 @@ run_scheduler.py の実行のたびに、テーブルを作った直後に、一
 - 重複の判定は、これまで通り id（URLのハッシュ）で行う。毎日24時間分を取っても、同じ記事は1回しか保存しない
 
 ### 取得の範囲（RSSで取るサイト）
-BBC の business、Bloomberg の markets・economics を足すときの取り方（`1requirements.md`）。今回の一覧（`FETCH_SITE_URLS`）には入れない。The Guardian が動いてから足す
+BBC の business、Bloomberg の markets・economics の取り方（`1requirements.md`）。今回の一覧（`FETCH_SITE_URLS`）に入れる（2027-01-02）
 - 取り方: 一覧ページをたどらず、RSSのURLを1回取得する。RSSの各項目から、題名・本文・記事のURL・公開日時を読む（理由: スクレイピングをしないと決めたため）
 - 流れ: RSSを取得 → 項目ごとに公開日時を調べ、24時間より前の項目は捨てる → 残りを、これまでの流れ（保存、要約）へ渡す。24時間の数え方と、公開日時を保存しないことは、上の「取得の範囲（The Guardian UK business）」と同じ
 - 本文（fetchedBody）は、RSSに載っている本文。記事の全文ではなく、短い場合がある（理由: 記事のページを取らないため）
 - 公開日時が読み取れない項目は、保存せずに飛ばす。logに残す（理由: The Guardian と同じ）
-- id は、記事のURLのハッシュ。The Guardian と同じ計算にする（理由: 重複の判定を、取得方法によらず同じにするため）
+- id は、記事のURLのハッシュ。The Guardian と同じ計算にする（理由: 重複の判定を、取得方法によらず同じにするため）。ただし、RSSの記事のURLは、`?` 以降（クエリ文字列）を除いてから使う（理由: BBC のURLには `?at_medium=RSS&at_campaign=rss` が付き、同じ記事なのに、取り方でURLが変わるため。2027-01-02 の確認）
 - 保存・要約・古い記事の削除は、取得方法によらず同じ（理由: 要約の処理を、サイトごとに分けないため）
 - どのURLをRSSで取るかは、コードの定数 `RSS_FEED_URLS` で決める。`FETCH_SITE_URLS` のうち、これに含まれるURLだけをRSSとして取る（理由: fetchSite テーブルを増やさず、取得先の一覧を1か所に保つため）
-- 注意: RSSの本文が短いと、要約の質が下がるかもしれない。実際のRSSを見て決める（`4detail-design.md` 7.5章の未決）
+- 注意: RSSの本文は短い（2027-01-02 の確認: BBC は約100文字、Bloomberg は約170〜430文字で、1〜2文）。要約の質が下がるかもしれない。様子を見る（`4detail-design.md` 7.5章の未決）
+- 動画のページは取らない（2027-01-02 の決定）。記事のURLの区切り（`/` で分けた部分）に `video` または `videos` があれば、その項目を飛ばす。logに残す（理由: Bloomberg の markets には、URL に `/news/videos/` を含む動画の項目が混ざる。動画には要約する文章が無く、The Guardian も動画を取らないため）
 - 注意: 取得できなくなる場合がある（RSSの更新停止、URLの変更、規約の変更）。CNN は、RSSが更新停止のため取らない
 - 詳しい関数は `4detail-design.md`（`infra/rssReader.py`）
 

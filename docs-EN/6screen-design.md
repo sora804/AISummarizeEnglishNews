@@ -36,9 +36,14 @@ main (max width 800px, centered)
    ├─ Row 2: time fetch time (below the title)
    ├─ Divider line (1px)
    ├─ Row 3: p x number of paragraphs  Japanese summary (summarizedBody. The full text split into paragraphs)
-   └─ Row 4: row of buttons
-      ├─ Left: a "トップページに戻る" (Back to top page; a link to `/`)
-      └─ Right: a "元ソースを見る" (View original source; a link to the original-source page)
+   ├─ Row 4: row of buttons
+   │  ├─ Left: a "トップページに戻る" (Back to top page; a link to `/`)
+   │  └─ Right: a "元ソースを見る" (View original source; a link to the original-source page)
+   └─ Row 5: next article (if there is none, this whole row is not shown)
+      ├─ Divider line (1px)
+      ├─ p  "次の記事" (Next article; a label)
+      ├─ h2 title of the next article (a link to the summary page of that article)
+      └─ time fetch time of the next article (below the title)
 ```
 
 Original-source page (`/articles/[id]/source`):
@@ -63,9 +68,16 @@ main (max width 800px, centered)
 - The title and fetch time of the summary page and the original-source page look the same as in the list (the same part is used. Only in the list, the title is a link). Reason: to keep the look the same and to fix it in one place.
 - The summary page and the original-source page have a divider line under the time. Reason: to make the border between the information of the article (title and time) and the part to read (body) easy to see. This is common on Japanese news sites. The two pages use the same order of parts, so both have the line. The cards in the list do not have it. Reason: a card has only a one-line summary and is short, so a line would make too many breaks.
 - The summary on the summary page is shown as one `<p>` per paragraph (a spec change on 2027-01-02). A line break (one or more line breaks in a row) separates paragraphs. Spaces at the start and end are removed, and empty paragraphs are dropped. Reason: our instruction to Gemini does not decide the form of the summary, so whether there is one line break or two changes from response to response. Both become the same paragraphs. A summary with no line break is shown as one paragraph.
+- A "next article" is shown at the very bottom of the summary page (a spec change on 2027-01-02). Reason: the user asked for this. So that readers can go on reading without going back to the top page.
+  - The next article is the article just below the current one in the list of the top page (newest first). Reason: readers can read in the same order as the top page, and they do not get lost.
+  - The list comes from the same list API as the top page (`GET /articles`). The backend does not change. Reason: so that we do not add an API. The list has 20 items at most, so one more call on the summary page is not heavy.
+  - The look is the same part as the title and time of a card in the list (the title link and the time. The one-line summary is not shown). A label "次の記事" (0.85rem, `--muted`) is put above. Reason: so that we do not add a new rule of look. The summary is not shown, so that it does not look mixed with the body of the article just read. There is no card frame, and a divider line (1px, `--border`) is drawn above. Reason: to make the border between the body / buttons and the next article easy to see.
+  - The "読み込み中…" shown when the title is pressed is the same as for the title in the list (after the title).
+  - When it is not shown: when the current article is the last in the list, when the current article is not in the list (deleted, or older than the 20 items), and when fetching the list fails. In every case, nothing is shown, including the label, and no error message is shown. Reason: the next article is a supplement, and the current article can be read without it. A failure to fetch the list is written to the log.
+  - It is not shown on the original-source page. Reason: the user's request is for "below the article" on the summary page. The original source is a supplement screen to compare with the summary, not a place to go forward.
 - The wording of the heading is unified as "海外ニュース要約" (same as the implementation).
 - The title of the original-source page stays in Japanese. Reason: the title is translated to Japanese when we summarize and replaces the original, and the DB does not keep the English title. Only the body (`fetchedBody`) is English.
-- The fetch time (`fetchedAt`) is shown in Japan time, like "2026/12/28 17:00", and only the date and time are shown. Reason: readers are in Japan, and it is easy to relate it to the update at 8:00 every morning. We do not add the word "取得" ("fetched"), to keep the screen simple. So it cannot be told apart from the publication time of the article. We accept this, because the list is made of articles collected by the update at 8:00 every morning. The API returns the time with a time zone such as UTC, so `formatFetchedAt` of the frontend converts it.
+- The fetch time (`fetchedAt`) is shown in Japan time, like "2026年12月28日 17:00", and only the date and time are shown (a spec change on 2027-01-02. It was "2026/12/28 17:00" before. Reason: the user asked for this. It is a common way to write on Japanese news sites). Month, day, and hour have no leading zero (example: "2027年1月2日 8:00"). Only the minute has two digits. Reason: Japanese dates are not usually written as "01月", but "8:5" cannot be read, so the minute has two digits. The same form is used on all pages (list, summary, original source, and next article). Reason: readers are in Japan, and it is easy to relate it to the update at 8:00 every morning. We do not add the word "取得" ("fetched"), to keep the screen simple. So it cannot be told apart from the publication time of the article. We accept this, because the list is made of articles collected by the update at 8:00 every morning. The API returns the time with a time zone such as UTC, so `formatFetchedAt` of the frontend converts it.
 - The English body has `lang="en"`. Reason: so that a screen reader does not read English in the Japanese way. All other pages use `lang="ja"`.
 - The `<title>` shown in the browser tab: "海外ニュース要約" for the list, "title - 海外ニュース要約" for the summary, and "title(元ソース) - 海外ニュース要約" for the original source. Reason: so that users can tell which article it is, and whether it is the summary or the original source, when many tabs are open. If the summary or the original source is not found, "記事が見つかりません - 海外ニュース要約" ("Article not found - ..."), and if fetching fails, "海外ニュース要約". How to make it: `generateMetadata` in `4detail-design.md`.
 - The fetch time is written with `<time datetime="...">`. Reason: so that screen readers and search engines understand that it is a date and time.
@@ -73,6 +85,7 @@ main (max width 800px, centered)
 - The summary page and the original-source page do not use Suspense. Reason: while loading, we show it on the pressed link, as written below. If there is no article, it uses `notFound()` of Next.js to show the screen for "not found". The HTTP status stays 200, and Next.js adds `noindex`. Reason: with Cache Components, the frame of the page is sent first, and the status is fixed at 200. We decided not to make a real 404 (the Next.js docs `loading.md`, Status codes. We ran it and checked on 2026-12-28).
 - While fetching, "Loading" is shown not on the page, but on the pressed link (`useLinkStatus` of Next.js). Reason: since we cannot show it on the page, we show it where the user pressed, so that they know they are waiting.
   - When the title in the list is pressed: until the move ends, a small "読み込み中…" (Loading...) is shown after the title (0.85rem, `--muted`). The title text does not disappear. Reason: if the title disappeared, users could not tell which article they pressed. It uses the same size and color as the time, so we add no new value.
+  - When the title of the next article on the summary page is pressed: the same as the title in the list ("読み込み中…" after the title).
   - When "元ソースを見る" on the summary page is pressed: until the move ends, the text of the button becomes "読み込み中…" (the same as the button in the list now).
   - When the URL is opened directly (for example, by a bookmark), only the browser tab shows that it is loading.
 - The list is fetched at each request. Reason: the articles change at 8:00 every morning, so we do not fix it at build time.
@@ -92,6 +105,9 @@ main (max width 800px, centered)
 | Paragraph to paragraph of the summary | 1em (about 17px) | Used only on the summary page. A space of one line, to show the break between paragraphs (common on Japanese news sites) |
 | Summary (body) to button | 24px | Used on the summary page. If it is not wider than the space between paragraphs (about 17px), the buttons look like the next paragraph |
 | Original-source body to button | 16px | Used on the original-source page. To separate the part to read from the part to operate. The body has line height 1.7, so with 12px the button looks like a continuation of the body |
+| Row of buttons to the divider line of the next article | 32px | Used on the summary page only when there is a next article. Wider than body to button (24px), so that the buttons do not look like they belong to the next article |
+| Divider line of the next article to "次の記事" | 16px | The same value as "divider line to body" above the body, so that we do not add a new value |
+| "次の記事" to title | 4px | The same value as "title to time". To show the label as a supplement of the title, close to it |
 | Max width of the article on the summary page | 680px | With the body text (17px), a line has about 40 characters. Reason: Japanese news sites have about 35 to 45 characters per line, which is easier to follow with the eyes than about 50 characters at 800px. The title, time, divider line, and row of buttons have the same width, so the right edges line up. It is aligned to the left in main, so the left edge lines up with h1 |
 
 - There is only one column. PC and smartphone have the same order. Reason: the articles are mainly text, and putting them side by side is hard to read.
@@ -109,9 +125,9 @@ main (max width 800px, centered)
 | `--background` | `#fdf1e3` | Page background | Easier on the eyes than pure white, and fits a business newspaper |
 | `--surface` | `#fffaf3` | Card background | To lift the card from the background and tell articles one by one |
 | `--foreground` | `#2b2118` | Title (the title link in the list), summary | Brown close to black. The contrast with the background is about 14:1, so long text is easy to read |
-| `--muted` | `#6b5a4a` | Fetch time, "読み込み中…" after the title in the list, text of the heading and of the title in the list on hover | The supplement is lighter. The heading and the title get lighter on hover, so that users can tell it can be pressed. The contrast with the background is about 5.9:1, so it stays readable |
+| `--muted` | `#6b5a4a` | Fetch time, "読み込み中…" after the title in the list, the label "次の記事", text of the heading and of the title in the list (including the title of the next article) on hover | The supplement is lighter. The heading and the title get lighter on hover, so that users can tell it can be pressed. The contrast with the background is about 5.9:1, so it stays readable |
 | `--accent` | `#0f5c4d` | Underline of h1 (3px), left line of the "0 articles" and error messages (3px), border and text of a button, background of a button on hover, border of a button, the heading, and the title in the list on focus (2px) | Deep green is used only for emphasis, to make it stand out. The contrast with the card background (`--surface`) is about 7.6:1, and the text (`--surface`) on a button filled on hover has the same contrast |
-| `--border` | 15% of `--foreground` (`color-mix`) | Border lines of cards and buttons, divider line on the summary page and the original-source page (1px) | Made from the text color, so we do not add a color. The divider line is thinner and lighter than the underline of h1 (`--accent` 3px), so it does not stand out more than the face of the page |
+| `--border` | 15% of `--foreground` (`color-mix`) | Border lines of cards and buttons, divider line on the summary page and the original-source page (1px. Including the line above the next article) | Made from the text color, so we do not add a color. The divider line is thinner and lighter than the underline of h1 (`--accent` 3px), so it does not stand out more than the face of the page |
 
 - Looks other than colors:
   - Under h1, we draw a line of `--accent`, 3px thick. Reason: it reminds us of the rule under the title of a business newspaper, and it becomes the face of the page.
@@ -139,7 +155,15 @@ Article list (`/`):
 | Fetching failed | "記事を取得できませんでした。時間をおいて再読み込みしてください。" (Could not get articles. Please wait and reload.) (`role="alert"`) | With an empty screen, users cannot tell the cause. We do not show internal details; they go to the log |
 | A field of some article is missing, or the fetch time cannot be read as a date and time | Same as fetching failed | If we show only a part, we cannot notice that something is missing |
 
-Summary (`/articles/[id]`): the same table as the original source below. The only difference: while loading, "読み込み中…" is shown after the title in the list (chapter 3).
+Summary (`/articles/[id]`): the same table as the original source below. The only difference: while loading, "読み込み中…" is shown after the title in the list (chapter 3). The states of the next article are in the next table.
+
+Next article on the summary page:
+| State | Display | Reason |
+|---|---|---|
+| There is a next article | Divider line, "次の記事", title link, time | Chapter 3 |
+| The current article is the last in the list, or not in the list | Nothing is shown | There is no article to read next. It is not a problem |
+| Fetching the list fails, or an item of the list is missing | Nothing is shown (written to the log). The summary of the current article is shown as it is | The next article is a supplement, so it must not make the current article unreadable |
+| The current article is not found (404), or fetching fails | Nothing is shown (only the screen in the table below) | Without the current article, we cannot decide the next one |
 
 Original source (`/articles/[id]/source`):
 | State | Display | Reason |
@@ -152,7 +176,7 @@ Original source (`/articles/[id]/source`):
 ## 7. APIs used
 Only GET is used. The specification follows `2system-design.md`, and we do not repeat it here. Reason: if we write it in two places, only one of them becomes old.
 - Article list (`/`): `GET /articles` ("Article list API")
-- Summary (`/articles/[id]`): `GET /articles/{id}` ("Single article API")
+- Summary (`/articles/[id]`): `GET /articles/{id}` ("Single article API"), and `GET /articles` ("List API". Chapter 3) to find the next article
 - Original source (`/articles/[id]/source`): `GET /articles/{id}` ("Single article API". The same API as the summary page)
 
 ## 8. Not supported (we do not build now)
@@ -190,6 +214,9 @@ paragraph 1 of summarizedBody (the full text split into paragraphs. About 40 cha
 paragraph 2 of summarizedBody
 
 トップページに戻る            元ソースを見る
+---- (divider line) ----
+次の記事 (Next article)
+title of the next article (press it to go to the summary page of that article), and fetchedAt below it
 ----------------------------------
 ```
 
@@ -213,6 +240,7 @@ fetchedBody
 | Top page (`/`) | The title of a card | The summary page of that article (`/articles/{id}`) |
 | Summary page | "トップページに戻る" (left) | Top page (`/`) |
 | Summary page | "元ソースを見る" (right) | The original-source page of that article (`/articles/{id}/source`) |
+| Summary page | Title of the next article | The summary page of the next article (`/articles/{next id}`) |
 | Original-source page | "要約に戻る" | The summary page of that article (`/articles/{id}`) |
 | Summary or original-source page (404 or fetching failed) | "トップページに戻る" | Top page (`/`) |
 | Any page | The heading "海外ニュース要約" | Top page (`/`) |
@@ -253,7 +281,7 @@ This draws the values of chapter 4 as positions on the screen. Chapter 4 is the 
 | left/right 20px | 海外ニュース要約            | left/right 20px |
 |                 | ┌──────────────────────┐   |                 |
 |                 | │ title (may wrap)      │   |                 |
-|                 | │ 2026/12/28 17:00      │   |
+|                 | │ 2026年12月28日 17:00  │   |
 |                 | │ only line 1 of summary… │ |                 |
 |                 | └──────────────────────┘   |                 |
 ```
@@ -261,10 +289,10 @@ This draws the values of chapter 4 as positions on the screen. Chapter 4 is the 
 - 20px on each side always remains. No horizontal scroll appears (prevented by `overflow-wrap: anywhere`. We do not use `overflow-x: hidden`; see chapter 5).
 
 ### 10-3. Rules of arrangement (top to bottom)
-For the spaces from top to bottom (top edge to h1, h1 to list, title to time, time to summary, time to divider line, divider line to body, paragraph to paragraph, body to button, card to card), see the table in chapter 4. Reason: if we write the values in two places, only one of them becomes old.
+For the spaces from top to bottom (top edge to h1, h1 to list, title to time, time to summary, time to divider line, divider line to body, paragraph to paragraph, body to button, button to next article, card to card), see the table in chapter 4. Reason: if we write the values in two places, only one of them becomes old.
 
 - The width of a button fits the length of the text. Reason: if it filled the whole width, the place to press would be too large and would stand out more than the body. "要約に戻る" on the original-source page is aligned to the left. On the summary page, "トップページに戻る" is on the left, and "元ソースを見る" is on the right (chapter 3).
-- The summary page has this order: title, time, divider line, summary (the full text split into paragraphs), and the row of buttons. On the original-source page, the label "元ソース" comes under h1, the summary becomes the English body, and the only button is "要約に戻る". Reason: to use the same parts and fix them in one place.
+- The summary page has this order: title, time, divider line, summary (the full text split into paragraphs), the row of buttons, and the next article. On the original-source page, the label "元ソース" comes under h1, the summary becomes the English body, and the only button is "要約に戻る". Reason: to use the same parts and fix them in one place.
 - The body of the summary page and the original-source page is not surrounded by a card frame. Reason: only one article is shown, so there is no need to tell the borders.
 
 Summary page (PC. The smartphone has the same order):
@@ -284,6 +312,14 @@ Summary page (PC. The smartphone has the same order):
 |        | summary paragraph 2             |        |
 |        | ↕ 24px                          |        |
 |        | [トップページに戻る] [元ソースを見る] |   |
+|        | ↕ 32px                          |        |
+|        | ────── (divider line 1px) ──────|        |
+|        | ↕ 16px                          |        |
+|        | 次の記事 (0.85rem)              |        |
+|        | ↕ 4px                           |        |
+|        | title of the next article       |        |
+|        | ↕ 4px                           |        |
+|        | time                            |        |
 ```
 
 ## 11. Design improvement proposals (not built yet)

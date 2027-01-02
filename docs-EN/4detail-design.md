@@ -162,10 +162,11 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
   isWithinFetchWindow       Decides whether the publication time is within 24 hours of the run time
+  isArticlePageUrl          Decides whether a URL is an article page (a video page is not an article)
   isRssFeedUrl              Decides whether a URL is an RSS feed (whether it is in RSS_FEED_URLS)
   createArticleId           Makes the id of an Article (16 hex characters of SHA-256, 64 characters) from the article URL. Used by both scraper.py and rssReader.py
-  FETCH_SITE_URLS           The list of URLs to fetch (a constant). This time only The Guardian
-  RSS_FEED_URLS             The URLs in FETCH_SITE_URLS that are fetched by RSS (a constant). Empty this time. We put BBC business and Bloomberg markets / economics here when we add them
+  FETCH_SITE_URLS           The list of URLs to fetch (a constant). This time The Guardian and three sites fetched by RSS
+  RSS_FEED_URLS             The URLs in FETCH_SITE_URLS that are fetched by RSS (a constant). This time BBC business and Bloomberg markets / economics (three URLs)
   FETCH_WINDOW_HOURS        The range of articles to take (hours). 24
 
 backend/domain/summarize.py
@@ -223,9 +224,9 @@ Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
 RssReader            (backend/domain/models.py)  Same shape as fetchRssArticles
 HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, rssReader: RssReader, summarizer: Summarizer }
-RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]. The list of URLs fetched by RSS (a constant). Empty this time
+RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]. The list of URLs fetched by RSS (a constant). This time three URLs (`https://feeds.bbci.co.uk/news/business/rss.xml`, `https://feeds.bloomberg.com/markets/news.rss`, `https://feeds.bloomberg.com/economics/news.rss`)
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
-FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time only The Guardian (`https://www.theguardian.com/uk/business`. Not an article, but a list page)
+FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time The Guardian (`https://www.theguardian.com/uk/business`. Not an article, but a list page) and the three URLs of RSS_FEED_URLS
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int. 24
 SUMMARY_RETENTION_HOURS (backend/domain/retention.py)  int. 48
 ```
@@ -302,6 +303,8 @@ backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
                               (publishedAt: datetime, now: datetime) -> bool
                               True if it was published within FETCH_WINDOW_HOURS. False if it is older than 24 hours or in the future. ValueError if there is no time zone
+  isArticlePageUrl(url)       (url: str) -> bool
+                              False if a part of the URL (split by `/`) is `video` or `videos`. True if not. False for an empty string (Reason: a video has no text to summarize. The rule for RSS is put in domain, apart from `NON_ARTICLE_PATH_SEGMENTS` of The Guardian. infra parts do not call each other)
   isRssFeedUrl(url)           (url: str) -> bool
                               True if it is in RSS_FEED_URLS. False for an empty string
   createArticleId(url)        (url: str) -> str
@@ -370,9 +373,9 @@ backend/infra/rssReader.py
                               (pubDateText: str) -> datetime | None
                               Turns an RFC 822 time into a time with a time zone. None if it cannot be read. If there is no time zone, it is treated as UTC (Reason: always attach one so the check does not shift)
   parseRssEntries(feedText)   (feedText: str) -> list[dict]
-                              Each element is { title: str, body: str, url: str, publishedAt: datetime | None }. ValueError if it cannot be read as RSS. An item without a title or body gets an empty string (domain's fetchRule decides whether to save). None if the publication time cannot be read (the time zone is attached)
+                              Each element is { title: str, body: str, url: str, publishedAt: datetime | None }. url is the article URL with everything from `?` (the query string) removed (Reason: to make one URL for the same article. See `2system-design.md`). ValueError if it cannot be read as RSS. An item without a title or body gets an empty string (domain's fetchRule decides whether to save). None if the publication time cannot be read (the time zone is attached)
   fetchRssArticles(url)       (url: str) -> list[Article]
-                              url is an RSS URL. Returns only the articles published within 24 hours (judged by isWithinFetchWindow). An item whose publishedAt is None is skipped. The id is createArticleId(article URL). An exception if getting the RSS fails
+                              url is an RSS URL. Returns only the articles published within 24 hours (judged by isWithinFetchWindow). An item whose publishedAt is None, and an item for which isArticlePageUrl is False (a video page), are skipped (written to the log). The id is createArticleId(article URL). An exception if getting the RSS fails
 
 backend/infra/settings.py
   loadSettings()              () -> Settings
@@ -390,12 +393,12 @@ backend/infra/settings.py
 
 ## 7.5 RSS part
 
-- The targets are BBC business and Bloomberg markets / economics (`1requirements.md`). We do not use CNN. This time RSS_FEED_URLS is empty. We add them after The Guardian works.
+- The targets are BBC business and Bloomberg markets / economics (`1requirements.md`). We do not use CNN. They are in the list this time (2027-01-02).
 - We do not scrape. We do not get article pages; we make an Article only from the RSS items. Reason: we decided in `1requirements.md` not to scrape BBC and Bloomberg.
 - The body (fetchedBody) is the body in the RSS (such as description). It is not the full article, and it can be short. The AI summary uses the same summarizeArticle as The Guardian.
 - We get the RSS (HTTP) with a standard HTTP client, not Scrapy. Reason: Scrapy needs a separate process, which is heavy for getting one RSS file. We check the original texts of `robots.txt` and each site's terms before adding a site (`1requirements.md`).
 - Undecided (Reason: we cannot decide without looking at the real RSS):
-  - Whether the RSS body is too short and lowers the quality of the summary. If it is not enough, we review the fetch method.
+  - Whether the RSS body is too short and lowers the quality of the summary (checked on 2027-01-02: the bodies are 100 to 430 characters). If it is not enough, we review the fetch method.
   - Whether to use a library (such as feedparser) to read the RSS, or write it with standard XML parsing.
 
 ## 8. Order of working with TDD
@@ -428,7 +431,8 @@ components/
   ArticleCard.tsx     Shows one article in the list (the title link, fetchedAt, and one line of summarizedBody). It does not call the API
   ArticleTitleLink.tsx  The link from a title in the list to the summary page (`/articles/{id}`). While the page is moving, it shows "Loading..." after the title. The look is in ArticleTitleLink.module.css. It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
   ArticleHeader.tsx   One line of title and fetch time. Used in common by ArticleCard, ArticleSummaryView, and ArticleSourceView. The title can be text or a link (Reason: to keep the look the same and to fix it in one place)
-  ArticleSummaryLoader.tsx  Gets one article from lib and passes it to ArticleSummaryView. It calls notFound() when the article is not found. It also shows the display for errors
+  ArticleSummaryLoader.tsx  Gets one article, and the next article (found in the list), and passes them to ArticleSummaryView. It calls notFound() when the article is not found. It also shows the display for errors
+  NextArticle.tsx     The display of "次の記事" (Next article) at the bottom of the summary page (a divider line, a label, and ArticleHeader with ArticleTitleLink inside). Its look is in NextArticle.module.css. It does not call the API
   ArticleSourceLoader.tsx   Gets one article from lib and passes it to ArticleSourceView. It calls notFound() when the article is not found. It also shows the display for errors
   BackToSummaryLink.tsx  The "Back to summary" link. It passes the link target `/articles/{id}` and the text to LinkButton. ArticleSourceView uses it
   BackToTopLink.tsx   The "Back to top page" link. It passes the link target `/` and the text to LinkButton. Used in common by ArticleSummaryView, the display for fetching failure, and not-found.tsx (Reason: the same part is used in several places, and we fix it in one place)
@@ -473,7 +477,7 @@ flowchart TD
 Rules:
 1. `lib` does not import React or Next.js. Reason: so that the tests of communication and checking do not break when we change the display parts.
 2. Only `lib/articles.ts` calls the backend with `fetch`. Reason: to keep the URL and the checks in one place, so API changes are easy to handle. `"use cache"` and `cacheLife` are written only in `components/cachedArticles.ts`. Reason: to keep the caching in one place, and so that `lib` does not import Next.js (rule 1).
-3. The display-only parts (`ArticleCard`, `ArticleHeader`, `ArticleListView`, `ArticleSummaryView`, `ArticleSourceView`) import only the types (`Article`, `ArticleDetail`) from `lib`, and do not call functions. `lib` formats the time (`formatFetchedAt`) when it reads the response, and the parts only show the formatted string (`fetchedAtText`). Reason: so that the display part can be tested only with the data we pass.
+3. The display-only parts (`ArticleCard`, `ArticleHeader`, `ArticleListView`, `ArticleSummaryView`, `ArticleSourceView`, `NextArticleView`) import only the types (`Article`, `ArticleDetail`) from `lib`, and do not call functions. `lib` formats the time (`formatFetchedAt`) when it reads the response, and the parts only show the formatted string (`fetchedAtText`). Reason: so that the display part can be tested only with the data we pass.
 4. `app` does not fetch or shape data. Reason: not to mix assembling the screen with handling the data.
 5. The API URL is taken only through `getApiBaseUrl`, and is not written in the code (see "Things forbidden to hard-code" in `2system-design.md`). Reason: it changes in each environment.
 6. We find violations with tests. For example, we write a test that checks the imports of `lib`. Reason: not to depend only on people's attention.
@@ -535,6 +539,10 @@ frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader  Gets one article from lib and passes it to ArticleSummaryView. Calls notFound() if not found, and shows an error message if fetching fails
   ArticleSummaryView    Shows one summary (ArticleHeader, a divider line, summarizedParagraphs as one p per paragraph, and a row of buttons with BackToTopLink on the left and SourceLink on the right). It does not fetch
   getArticleSummaryTitle Gets one article from lib and makes the string for the title of the tab
+  loadNextArticle       Gets the list of articles from lib and returns the next article. If fetching fails, it writes to the log and returns null (Reason: the next article is a supplement, so a failure must not break the summary page. See chapter 6 of `6screen-design.md`)
+
+frontend/components/NextArticle.tsx
+  NextArticleView       The display of the next article (a divider line, "次の記事", and the title and time, with ArticleTitleLink in ArticleHeader). It does not fetch
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   Gets one article from lib and passes it to ArticleSourceView. Calls notFound() if not found, and shows an error message if fetching fails
@@ -550,7 +558,8 @@ frontend/lib/articles.ts
   fetchArticles         Calls GET /articles of the backend. Only communication
   parseArticles         Makes an array of articles from the response (adds the result of formatFetchedAt to each article as fetchedAtText). An exception if even one item is invalid
   isArticle             Checks that one item has all four fields as non-empty strings, and that fetchedAt can be read as a date and time
-  formatFetchedAt       Turns fetchedAt into a string of Japan time like "2026/12/28 17:00"
+  formatFetchedAt       Turns fetchedAt into a string of Japan time like "2026年12月28日 17:00"
+  findNextArticle       From an array of articles, finds the article one after the given id. It does not communicate
   fetchArticleDetail    Calls GET /articles/{id} of the backend. Only communication
   parseArticleDetail    Makes one article from the response (adds fetchedAtText). An exception if invalid
   isArticleDetail       Checks that the response has all five fields as non-empty strings, and that fetchedAt can be read as a date and time
@@ -625,10 +634,17 @@ frontend/components/ArticleHeader.tsx
 frontend/components/ArticleSummaryLoader.tsx
   ArticleSummaryLoader(props) ({ id: string }) -> Promise<JSX.Element>
                               The same as ArticleSourceLoader. notFound() for null, and an element with an error message for any other exception
-  ArticleSummaryView(props)   ({ detail: ArticleDetail }) -> JSX.Element
-                              Under ArticleHeader, shows a divider line, each item of summarizedParagraphs in its own p, and a row of buttons with BackToTopLink on the left and SourceLink on the right. lib does the splitting (Reason: like formatFetchedAt, the parts do not format data)
+  ArticleSummaryView(props)   ({ detail: ArticleDetail, nextArticle: Article | null }) -> JSX.Element
+                              Under ArticleHeader, shows a divider line, each item of summarizedParagraphs in its own p, and a row of buttons with BackToTopLink on the left and SourceLink on the right. lib does the splitting (Reason: like formatFetchedAt, the parts do not format data). If there is a nextArticle, it shows NextArticleView under the row of buttons. If null, it shows nothing
+  loadNextArticle(id)         (id: string) -> Promise<Article | null>
+                              Passes the result of the list to findNextArticle. It throws no exception. It writes to the log and returns null
+                              ArticleSummaryLoader starts fetching the article and loadNextArticle at the same time (Reason: waiting for the two communications one by one makes the display slow)
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
                               On success, "article name - 海外ニュース要約". For null, "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約"
+
+frontend/components/NextArticle.tsx
+  NextArticleView(props)      ({ article: Article }) -> JSX.Element
+                              Shows a divider line, the label "次の記事", and ArticleHeader (the title is an ArticleTitleLink). The one-line summary is not shown (chapter 3 of `6screen-design.md`)
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader(props)  ({ id: string }) -> Promise<JSX.Element>
@@ -660,7 +676,10 @@ frontend/lib/articles.ts
   isArticle(item)             (item: unknown) -> item is Article
                               true if all four fields are non-empty strings and fetchedAt can be read as a date and time
   formatFetchedAt(fetchedAt)  (fetchedAt: string) -> string
-                              Makes "yyyy/MM/dd HH:mm" in Japan time (Asia/Tokyo). An exception if it cannot be read as a date and time (it is already checked by isArticle and isArticleDetail, so this normally does not happen). Only parseArticles and parseArticleDetail call it (the parts do not)
+                              Makes "yyyy年M月d日 H:mm" in Japan time (Asia/Tokyo) (month, day, and hour have no leading zero, and the minute has two digits. Example: "2027年1月2日 8:00"). An exception if it cannot be read as a date and time (it is already checked by isArticle and isArticleDetail, so this normally does not happen). Only parseArticles and parseArticleDetail call it (the parts do not)
+  findNextArticle(articles, id)
+                              (articles: Article[], id: string) -> Article | null
+                              Returns the article one after the one whose id matches in articles. null if the matching article is the last. null if no article matches (Reason: for a deleted article, or one older than the 20 items, we cannot decide the next one)
   fetchArticleDetail(baseUrl, id)
                               (baseUrl: string, id: string) -> Promise<ArticleDetail | null>
                               null for 404 (Reason: a deleted article is a normal event, not a problem). An exception for anything other than 404 and 2xx. id is encoded before it goes into the URL (Reason: so that symbols in the id do not make a different URL)
@@ -689,13 +708,13 @@ Order:
 | # | Target | Tests to write first (success / failure) |
 |---|---|---|
 | 1 | `lib`: `isValidDateText` | A date and time in ISO 8601 is true / a string that is not a date and time is false |
-| 2 | `lib`: `formatFetchedAt` | A UTC date and time becomes "yyyy/MM/dd HH:mm" in Japan time (including a case that crosses the date) / an exception if it is not a date and time |
+| 2 | `lib`: `formatFetchedAt`, `findNextArticle` | A UTC date and time becomes "yyyy年M月d日 H:mm" in Japan time (including a case that crosses the date, a case where month, day, and hour have one digit and no leading zero, and a case where the minute has one digit and gets a zero) / an exception if it is not a date and time. findNextArticle: for an article in the middle, the article one after it / null for the last article, for an id that does not match, and for an empty array |
 | 3 | `lib`: `isArticle`, `parseArticles` | If the four fields are there, an array with `fetchedAtText` / an exception if a field is empty, a type is wrong, it is not an array, or the date and time cannot be read |
 | 4 | `lib`: `fetchArticles`, `getApiBaseUrl` | An array of articles for 200 / an exception for anything other than 2xx. The value of the environment variable if it is set, the default value if not |
 | 5 | `lib`: `isArticleDetail`, `parseArticleDetail`, `splitParagraphs` | If the five fields are there, the result has `fetchedAtText` and `summarizedParagraphs`. splitParagraphs splits at line breaks (one, two or more, and `\r\n`), removes spaces at the start and end, and returns one item if there is no line break / an exception if a field is empty, a type is wrong, the date and time cannot be read, or the summary has only spaces and line breaks. splitParagraphs returns an empty array for only spaces |
 | 6 | `lib`: `fetchArticleDetail` | One article for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
 | 7 | `components`: `ArticleHeader`, `LinkButton`, `ArticleTitleLink`, `SourceLink`, `BackToTopLink`, `BackToSummaryLink`, `ArticleCard` | ArticleCard: the link target of the title is `/articles/{id}`, the date and time and the summary are shown, and there is no button / the date and time is shown even for a long title. ArticleHeader shows the title inside h2, for both text and a link. ArticleTitleLink shows both the title and "Loading..." while moving, and only the title otherwise. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink: the link target is `/articles/{id}/source`, and it shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. BackToSummaryLink shows "Back to summary", and the link target is `/articles/{id}`. SiteHeading has the link "海外ニュース要約" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
 | 8 | `components`: `cachedArticles` (`getCachedArticles`, `getCachedArticleDetail`), `ArticleListView`, `ArticleList` | cachedArticles is tested with `cacheLife` of `next/cache` replaced by a fake. It returns the result of lib as it is, passes the arguments (baseUrl, id) to lib as they are, and calls `cacheLife` with 60, 600, and 86400 seconds. getCachedArticleDetail returns null as it is / if lib throws, it throws as it is. Whether `"use cache"` really works cannot be checked by a unit test, so we check with a real `next build` and `next start` that the second fetch is faster (Reason: jsdom has no Next.js cache). ArticleList: Articles are listed / a guide message for 0 articles (StatusMessage, no role). If fetching fails, an error message (StatusMessage, `role="alert"`) without details |
-| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, a divider line, the paragraphs of the summary (one p per paragraph), "Back to top page", and "View original source" are shown in this order. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, a divider line, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
+| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, a divider line, the paragraphs of the summary (one p per paragraph), "Back to top page", "View original source", and the next article ("次の記事", and the title with a link to `/articles/{next id}`, and the time) are shown in this order. If nextArticle is null, "次の記事" is not shown. loadNextArticle returns the next article / returns null without throwing if fetching the list fails. Even if fetching the list fails, the summary is shown. NextArticleView shows the label, the title link, and the time, and does not show the one-line summary. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, a divider line, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
 | 10 | `app`: `Home`, `ArticleSummaryPage`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the summary, or the original source) are placed. The link inside the heading goes to `/` (on all four screens). The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page". The title of `generateMetadata` is the result of getArticleSummaryTitle (getArticleSourceTitle for the original source) / `Home` shows "Loading" while fetching. `ArticleSummaryPage` and `ArticleSourcePage` are not wrapped in Suspense. The guide message of `ArticleNotFound` does not get the look of "0 articles" and errors (StatusMessage) |
 | 11 | Dependency rules | `lib` does not import React or Next.js / the display-only parts do not import functions of `lib` |

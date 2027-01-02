@@ -14,9 +14,9 @@ AIにチャットで聞くのはめんどくさい
 海外のニュースサイトって？
 米,英：BBC、CNN、reuter、financialtimes、Bloomberg、Al Jazeera English
 アラビア圏は？中国らへん？あとでね
-今回取得するのは The Guardian のみ（理由：まず1サイトで、取得から要約までを動かして確かめるため）。他のサイトは、The Guardian で動いてから足す
+取得するのは、The Guardian（スクレイピング）と、BBC・Bloomberg（RSS）。2027-01-02 に、BBC と Bloomberg を足した（理由：The Guardian で、取得から要約までの流れが動いたため）。他のサイトは、あとで足す
 取得するページは https://www.theguardian.com/uk/business（UKの経済）。そこに載っている記事のうち、公開から24時間以内のものだけを取る
-BBC はやめた（理由：BBC の robots.txt が Scrapy をサイト全体で禁止しており、1件も取れないため。2026-12-27 に確認）
+BBC のスクレイピングはやめた（理由：BBC の robots.txt が Scrapy をサイト全体で禁止しており、1件も取れないため。2026-12-27 に確認）。BBC は、下の通り RSS で取る
 どの部分？無料公開の範囲
 
 ### 追加候補サイトの取得方法（Google ドキュメント「AI要約変更設計」より）
@@ -27,7 +27,8 @@ BBC はやめた（理由：BBC の robots.txt が Scrapy をサイト全体で�
 
 - CNN は取得しない（理由：RSS が更新停止で使えず、スクレイピングもしないため、取得する手段がない）
 - AI要約は、今の The Guardian と同じ方法でやる（理由：要約の処理を、サイトごとに分けないため。「スクレイピングしたものをAIで日本語で要約する」の節を参照）
-- 今回取得するのは The Guardian のみのまま。BBC と Bloomberg は、The Guardian で動いてから足す
+- 今回は、BBC の business、Bloomberg の markets・economics を、RSS で取る（2027-01-02 に、ユーザーの指示で足した）
+- Bloomberg の元の設計（Google ドキュメント）には、「AI要約は同意をもらうまで不可」とあった。それを「The Guardian と同じ方法」に変えて、取ると決めた（ユーザーの指示）。規約上の問題が無いかは、未確認
 - robots.txt と各サイトの規約の原文は未確認。足す前に原文で確認する（理由：上の表は、原文を見て書いたものではないため）
 
 ## スクレイピングしたものをDBに保存する
