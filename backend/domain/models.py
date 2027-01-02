@@ -94,3 +94,11 @@ class Scraper(Protocol):
     """
 
     def scrapeArticles(self, url: str) -> list[Article]: ...
+
+
+class RssReader(Protocol):
+    """
+    RSSから記事を取る窓口。infra/rssReader.py のモジュールがこの形を満たす
+    """
+
+    def fetchRssArticles(self, url: str) -> list[Article]: ...

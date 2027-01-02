@@ -7,6 +7,7 @@ from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail
 from services.services import (
     deleteExpiredArticles,
     fetchHandler,
+    fetchUrl,
     getDetailHandler,
     getHandler,
     registerFetchSites,
@@ -227,3 +228,43 @@ def registerFetchSites_error_test(dependencies, repository):
     repository.shouldFail = True
     with pytest.raises(RuntimeError, match="db error"):
         registerFetchSites(dependencies)
+
+
+RSS_URL = "https://feeds.example/news.rss"
+
+
+@pytest.fixture
+def rssConfigured(monkeypatch):
+    # RSSで取るURLを、テスト用の1件にする(引数を3つ以内に保つため、fixtureにまとめる)
+    monkeypatch.setattr("domain.fetch.RSS_FEED_URLS", [RSS_URL])
+
+
+def fetchUrl_rss_success_test(rssConfigured, dependencies, rssReader):
+    # RSSのURLは rssReader で取り、scraper は使わない。保存は同じ流れ
+    rssReader.articlesByUrl[RSS_URL] = [Article("r1", "title", "body")]
+    dependencies.scraper.failingUrls.add(RSS_URL)
+
+    fetchUrl(RSS_URL, dependencies)
+
+    assert rssReader.requestedUrls == [RSS_URL]
+    assert "r1" in dependencies.repository.articles
+
+
+def fetchUrl_scraper_success_test(rssConfigured, dependencies, rssReader):
+    # RSSでないURLは scraper で取り、rssReader は使わない
+    dependencies.scraper.articlesByUrl[URL_A] = [Article("s1", "title", "body")]
+
+    fetchUrl(URL_A, dependencies)
+
+    assert rssReader.requestedUrls == []
+    assert "s1" in dependencies.repository.articles
+
+
+def fetchUrl_rss_error_test(rssConfigured, dependencies, rssReader):
+    # RSSの取得に失敗しても、例外は外に出さず、何も保存しない。scraper には回さない
+    rssReader.failingUrls.add(RSS_URL)
+    dependencies.scraper.articlesByUrl[RSS_URL] = [Article("s1", "title", "body")]
+
+    fetchUrl(RSS_URL, dependencies)
+
+    assert dependencies.repository.articles == {}

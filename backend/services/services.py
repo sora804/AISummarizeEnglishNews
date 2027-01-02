@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timezone
 
-from domain.fetch import FETCH_SITE_URLS, fetchRule
+from domain.fetch import FETCH_SITE_URLS, fetchRule, isRssFeedUrl
 from domain.HTTPreq import getDetailRule, getRule
 from domain.models import ARTICLE_LIST_LIMIT, Article, ArticleDetail, SummarizedItem
 from domain.retention import getRetentionCutoff
@@ -91,7 +91,7 @@ def fetchUrl(url: str, dependencies: HandlerDependencies) -> None:
 
     # 記事を取得する。失敗したら記録して、次のURLへ戻る
     try:
-        articles = dependencies.scraper.scrapeArticles(url)
+        articles = fetchArticles(url, dependencies)
     except Exception:
         logging.exception("取得に失敗しました: %s", url)
         return
@@ -99,6 +99,22 @@ def fetchUrl(url: str, dependencies: HandlerDependencies) -> None:
     # 記事を1件ずつ保存する
     for article in articles:
         saveArticleIfNew(article, dependencies)
+
+
+def fetchArticles(url: str, dependencies: HandlerDependencies) -> list[Article]:
+    """
+    URLの種類に合わせた方法で、記事を取得する(RSSならrssReader、それ以外はscraper)
+    @param url: 取得先URL
+    @param dependencies: 外部部品のまとめ
+    @return: 取得した記事。取得に失敗すれば例外
+    """
+
+    # RSSのURLは、RSSの窓口で取る
+    if isRssFeedUrl(url):
+        return dependencies.rssReader.fetchRssArticles(url)
+
+    # それ以外は、一覧ページをたどる窓口で取る
+    return dependencies.scraper.scrapeArticles(url)
 
 
 def saveArticleIfNew(article: Article, dependencies: HandlerDependencies) -> None:

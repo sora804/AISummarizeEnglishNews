@@ -1,4 +1,4 @@
-from infra import connectAI, db, scraper
+from infra import connectAI, db, rssReader, scraper
 from services.dependencies import HandlerDependencies
 
 
@@ -8,4 +8,4 @@ def createRealDependencies() -> HandlerDependencies:
     @return: 本物の部品を持つHandlerDependencies
     """
 
-    return HandlerDependencies(db, scraper, connectAI)
+    return HandlerDependencies(db, scraper, rssReader, connectAI)

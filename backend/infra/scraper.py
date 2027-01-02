@@ -1,4 +1,3 @@
-import hashlib
 import json
 import logging
 import re
@@ -12,7 +11,7 @@ import scrapy
 from scrapy.crawler import CrawlerProcess
 from scrapy.http import Response
 
-from domain.fetch import isWithinFetchWindow
+from domain.fetch import createArticleId, isWithinFetchWindow
 from domain.models import Article
 
 # 取得先の負荷を抑える設定(設計書7章)
@@ -40,7 +39,7 @@ def parseArticle(response: Response) -> Article:
     body = " ".join(text for text in paragraphs if text)
 
     # URLのハッシュをidにする
-    articleId = hashlib.sha256(response.url.encode("utf-8")).hexdigest()
+    articleId = createArticleId(response.url)
     return Article(articleId, title, body)
 
 

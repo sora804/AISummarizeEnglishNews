@@ -1,9 +1,12 @@
+import hashlib
 from datetime import datetime, timedelta
 
 from domain.models import Article
 
 # 取得先URLの一覧。今回は The Guardian の UK business のみ(設計書 2system-design.md「取得先URLの登録」)
 FETCH_SITE_URLS = ["https://www.theguardian.com/uk/business"]
+# RSSで取るURLの一覧(FETCH_SITE_URLS のうちRSSのもの)。今回は空(設計書 2system-design.md「取得の範囲(RSSで取るサイト)」)
+RSS_FEED_URLS: list[str] = []
 # 取る記事の範囲(時間)。公開からこの時間以内の記事だけ取る
 FETCH_WINDOW_HOURS = 24
 
@@ -41,3 +44,32 @@ def fetchRule(scrapedArticle: Article, existingArticle: Article | None) -> bool:
     return bool(
         scrapedArticle.id and scrapedArticle.title and scrapedArticle.fetchedBody
     )
+
+
+def isRssFeedUrl(url: str) -> bool:
+    """
+    URLがRSSのフィードか判断する
+    @param url: 取得先URL
+    @return: RSS_FEED_URLS に含まれればTrue。空文字はFalse
+    """
+
+    # 空文字はRSSの一覧に入っていても、URLとして扱わない
+    if not url:
+        return False
+
+    return url in RSS_FEED_URLS
+
+
+def createArticleId(url: str) -> str:
+    """
+    記事のURLから、Article の id を作る
+    @param url: 記事のURL
+    @return: URLのSHA-256の16進64文字。urlが空ならValueError
+    """
+
+    # 空のURLからidを作ると、別の記事と同じidになるため、受け付けない
+    if not url:
+        raise ValueError("記事のURLが空です")
+
+    # URLのハッシュをidにする(サイトの記事idが無いため)
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()

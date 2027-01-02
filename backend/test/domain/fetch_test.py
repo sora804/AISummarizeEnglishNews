@@ -1,8 +1,15 @@
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.fetch import FETCH_WINDOW_HOURS, fetchRule, isWithinFetchWindow
+from domain.fetch import (
+    FETCH_WINDOW_HOURS,
+    createArticleId,
+    fetchRule,
+    isRssFeedUrl,
+    isWithinFetchWindow,
+)
 from domain.models import Article
 
 
@@ -65,3 +72,35 @@ def isWithinFetchWindow_naive_error_test():
         isWithinFetchWindow(naive, NOW)
     with pytest.raises(ValueError):
         isWithinFetchWindow(NOW, naive)
+
+
+RSS_URL = "https://feeds.example/news.rss"
+# SHA-256の16進文字列の長さ
+ARTICLE_ID_LENGTH = 64
+
+
+def isRssFeedUrl_success_test(monkeypatch):
+    monkeypatch.setattr("domain.fetch.RSS_FEED_URLS", [RSS_URL])
+
+    assert isRssFeedUrl(RSS_URL) is True
+
+
+@pytest.mark.parametrize("url", ["https://other.example/list", ""])
+def isRssFeedUrl_error_test(monkeypatch, url):
+    # RSSの一覧に無いURLと、空文字はFalse
+    monkeypatch.setattr("domain.fetch.RSS_FEED_URLS", [RSS_URL, ""])
+
+    assert isRssFeedUrl(url) is False
+
+
+def createArticleId_success_test():
+    url = "https://a.example/news/1"
+
+    # URLのSHA-256の16進64文字(scraper.py と同じ計算)
+    assert createArticleId(url) == hashlib.sha256(url.encode("utf-8")).hexdigest()
+    assert len(createArticleId(url)) == ARTICLE_ID_LENGTH
+
+
+def createArticleId_error_test():
+    with pytest.raises(ValueError):
+        createArticleId("")

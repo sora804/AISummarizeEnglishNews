@@ -103,6 +103,23 @@ class FakeScraper:
         return self.articlesByUrl.get(url, [])
 
 
+class FakeRssReader:
+    """
+    RSSのURLごとに決めた記事を返す、または例外を出す代用。外部サイトを呼ばないために使う
+    """
+
+    def __init__(self) -> None:
+        self.articlesByUrl: dict[str, list[Article]] = {}
+        self.failingUrls: set[str] = set()
+        self.requestedUrls: list[str] = []
+
+    def fetchRssArticles(self, url: str) -> list[Article]:
+        self.requestedUrls.append(url)
+        if url in self.failingUrls:
+            raise RuntimeError("rss error")
+        return self.articlesByUrl.get(url, [])
+
+
 class FakeSummarizer:
     """
     Gemini APIの代用。決めた題名の記事だけ失敗させられる
@@ -133,12 +150,21 @@ def scraper() -> FakeScraper:
 
 
 @pytest.fixture
+def rssReader() -> FakeRssReader:
+    return FakeRssReader()
+
+
+@pytest.fixture
 def summarizer() -> FakeSummarizer:
     return FakeSummarizer()
 
 
 @pytest.fixture
-def dependencies(
-    repository: FakeRepository, scraper: FakeScraper, summarizer: FakeSummarizer
-) -> HandlerDependencies:
-    return HandlerDependencies(repository, scraper, summarizer)
+def dependencies(request: pytest.FixtureRequest) -> HandlerDependencies:
+    # 引数を3つ以内に保つため、4つの偽部品は request から取り出す(各fixtureと同じ実体が渡る)
+    return HandlerDependencies(
+        request.getfixturevalue("repository"),
+        request.getfixturevalue("scraper"),
+        request.getfixturevalue("rssReader"),
+        request.getfixturevalue("summarizer"),
+    )
