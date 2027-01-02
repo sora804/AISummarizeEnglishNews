@@ -3,8 +3,9 @@ import urllib.request
 import xml.etree.ElementTree as ElementTree
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
-from domain.fetch import createArticleId, isWithinFetchWindow
+from domain.fetch import createArticleId, isArticlePageUrl, isWithinFetchWindow
 from domain.models import Article
 
 # RSSの取得を打ち切る秒数
@@ -32,6 +33,17 @@ def parsePublishedAt(pubDateText: str) -> datetime | None:
     return publishedAt
 
 
+def removeQuery(url: str) -> str:
+    """
+    URLの「?」以降(計測用のパラメータなど)を除く
+    @param url: 記事のURL
+    @return: クエリ文字列を除いたURL。空文字はそのまま空文字
+    """
+
+    # 同じ記事のURLを1つにそろえるため、クエリ文字列だけを空にする
+    return urlsplit(url)._replace(query="").geturl()
+
+
 def parseRssEntries(feedText: str) -> list[dict]:
     """
     RSSの文字列から、記事の候補を集める
@@ -56,7 +68,7 @@ def parseRssEntries(feedText: str) -> list[dict]:
             {
                 "title": (item.findtext("title") or "").strip(),
                 "body": (item.findtext("description") or "").strip(),
-                "url": (item.findtext("link") or "").strip(),
+                "url": removeQuery((item.findtext("link") or "").strip()),
                 "publishedAt": parsePublishedAt(item.findtext("pubDate") or ""),
             }
         )
@@ -81,6 +93,9 @@ def fetchRssArticles(url: str) -> list[Article]:
     for entry in parseRssEntries(feedText):
         if entry["publishedAt"] is None or not entry["url"]:
             logging.warning("RSSの項目を飛ばします(公開日時またはURLが無い): %s", url)
+            continue
+        if not isArticlePageUrl(entry["url"]):
+            logging.info("RSSの項目を飛ばします(動画のページ): %s", entry["url"])
             continue
         if not isWithinFetchWindow(entry["publishedAt"], now):
             continue

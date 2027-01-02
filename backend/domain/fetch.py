@@ -1,12 +1,19 @@
 import hashlib
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 from domain.models import Article
 
-# 取得先URLの一覧。今回は The Guardian の UK business のみ(設計書 2system-design.md「取得先URLの登録」)
-FETCH_SITE_URLS = ["https://www.theguardian.com/uk/business"]
-# RSSで取るURLの一覧(FETCH_SITE_URLS のうちRSSのもの)。今回は空(設計書 2system-design.md「取得の範囲(RSSで取るサイト)」)
-RSS_FEED_URLS: list[str] = []
+# RSSで取るURLの一覧。BBC の business、Bloomberg の markets・economics(設計書 2system-design.md「取得の範囲(RSSで取るサイト)」)
+RSS_FEED_URLS: list[str] = [
+    "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "https://feeds.bloomberg.com/markets/news.rss",
+    "https://feeds.bloomberg.com/economics/news.rss",
+]
+# 取得先URLの一覧。The Guardian の UK business(一覧ページをスクレイピング)と、RSSで取るURL(設計書 2system-design.md「取得先URLの登録」)
+FETCH_SITE_URLS = ["https://www.theguardian.com/uk/business", *RSS_FEED_URLS]
+# 動画のページのURLの区切り。この区切りがあるURLは、記事として取らない(RSS用。設計書 2system-design.md)
+VIDEO_PATH_SEGMENTS = frozenset({"video", "videos"})
 # 取る記事の範囲(時間)。公開からこの時間以内の記事だけ取る
 FETCH_WINDOW_HOURS = 24
 
@@ -73,3 +80,19 @@ def createArticleId(url: str) -> str:
 
     # URLのハッシュをidにする(サイトの記事idが無いため)
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
+
+
+def isArticlePageUrl(url: str) -> bool:
+    """
+    記事のページのURLか判断する(動画のページは記事ではない)
+    @param url: 記事のURL
+    @return: URLの区切りに video、videos があればFalse。空文字もFalse
+    """
+
+    # 空のURLは、記事のページとして扱わない
+    if not url:
+        return False
+
+    # 「/」で分けた区切りに、動画の区切りがあれば記事ではない(区切りの一部に video があるだけなら動画ではない)
+    segments = urlsplit(url).path.split("/")
+    return not VIDEO_PATH_SEGMENTS & set(segments)

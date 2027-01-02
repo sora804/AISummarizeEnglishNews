@@ -4,9 +4,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.fetch import (
+    FETCH_SITE_URLS,
     FETCH_WINDOW_HOURS,
+    RSS_FEED_URLS,
     createArticleId,
     fetchRule,
+    isArticlePageUrl,
     isRssFeedUrl,
     isWithinFetchWindow,
 )
@@ -104,3 +107,55 @@ def createArticleId_success_test():
 def createArticleId_error_test():
     with pytest.raises(ValueError):
         createArticleId("")
+
+
+GUARDIAN_URL = "https://www.theguardian.com/uk/business"
+BBC_BUSINESS_RSS = "https://feeds.bbci.co.uk/news/business/rss.xml"
+BLOOMBERG_MARKETS_RSS = "https://feeds.bloomberg.com/markets/news.rss"
+BLOOMBERG_ECONOMICS_RSS = "https://feeds.bloomberg.com/economics/news.rss"
+
+
+def fetchSiteUrls_success_test():
+    # The Guardian(スクレイピング)と、RSSで取る3件が、取得先の一覧に入っている
+    assert FETCH_SITE_URLS == [
+        GUARDIAN_URL,
+        BBC_BUSINESS_RSS,
+        BLOOMBERG_MARKETS_RSS,
+        BLOOMBERG_ECONOMICS_RSS,
+    ]
+
+
+def rssFeedUrls_success_test():
+    # RSSで取るのは3件だけ。取得先の一覧に、すべて含まれる
+    assert RSS_FEED_URLS == [
+        BBC_BUSINESS_RSS,
+        BLOOMBERG_MARKETS_RSS,
+        BLOOMBERG_ECONOMICS_RSS,
+    ]
+    assert set(RSS_FEED_URLS) <= set(FETCH_SITE_URLS)
+
+
+def rssFeedUrls_error_test():
+    # The Guardian は一覧ページをたどるので、RSSとして取らない
+    assert isRssFeedUrl(GUARDIAN_URL) is False
+
+
+def isArticlePageUrl_success_test():
+    assert (
+        isArticlePageUrl("https://www.bloomberg.com/news/articles/2027-01-02/a") is True
+    )
+    assert isArticlePageUrl("https://www.bbc.co.uk/news/articles/c1") is True
+    # 区切りの一部に video という文字があるだけなら、動画ではない
+    assert isArticlePageUrl("https://a.example/news/articles/videogame-sales") is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.bloomberg.com/news/videos/2027-01-02/a-video",
+        "https://www.bbc.co.uk/news/video/c1",
+        "",
+    ],
+)
+def isArticlePageUrl_error_test(url):
+    assert isArticlePageUrl(url) is False

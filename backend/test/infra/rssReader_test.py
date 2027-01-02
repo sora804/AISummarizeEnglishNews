@@ -124,3 +124,44 @@ def fetchRssArticles_error_test(feedServer):
     # RSSの取得に失敗(404)すれば、通信の例外(OSErrorの仲間)
     with pytest.raises(OSError):
         rssReader.fetchRssArticles(feedServer["baseUrl"] + "/missing")
+
+
+def parseRssEntries_strips_query_test():
+    # 記事のURLの「?」以降(計測用のパラメータ)は除く。同じ記事のURLを1つにそろえるため
+    feedText = makeFeed(
+        makeItem(
+            "Title",
+            "https://a.example/1?at_medium=RSS&amp;at_campaign=rss",
+            hoursAgo(RECENT_HOURS),
+        )
+    )
+
+    assert rssReader.parseRssEntries(feedText)[0]["url"] == "https://a.example/1"
+
+
+def fetchRssArticles_id_ignores_query_test(feedServer):
+    # 「?」以降があってもなくても、同じ記事は同じid
+    feedServer["feedText"] = makeFeed(
+        makeItem(
+            "Recent",
+            "https://a.example/1?at_medium=RSS&amp;at_campaign=rss",
+            hoursAgo(RECENT_HOURS),
+        )
+    )
+
+    articles = rssReader.fetchRssArticles(feedServer["baseUrl"] + "/feed")
+
+    assert articles[0].id == createArticleId("https://a.example/1")
+
+
+def fetchRssArticles_skips_video_test(feedServer):
+    # 動画のページの項目は飛ばし、記事のページの項目だけ返す
+    articleLink = "https://a.example/news/articles/1"
+    feedServer["feedText"] = makeFeed(
+        makeItem("Video", "https://a.example/news/videos/1", hoursAgo(RECENT_HOURS)),
+        makeItem("Article", articleLink, hoursAgo(RECENT_HOURS)),
+    )
+
+    articles = rssReader.fetchRssArticles(feedServer["baseUrl"] + "/feed")
+
+    assert [article.title for article in articles] == ["Article"]
