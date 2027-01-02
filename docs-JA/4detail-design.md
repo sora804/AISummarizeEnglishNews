@@ -418,13 +418,13 @@ components/
   ArticleTitleLink.tsx  一覧の題名の、要約のページ（`/articles/{id}`）へのリンク。移動している間は、題名の後ろに「読み込み中…」を出す。見た目は ArticleTitleLink.module.css。ブラウザ側で動く部品（'use client'。理由: useLinkStatus がブラウザ側でしか使えないため）。API は呼ばない
   ArticleHeader.tsx   題名と取得日時の1行。ArticleCard、ArticleSummaryView、ArticleSourceView で共通に使う。題名は、文字でもリンクでも入れられる（理由：見た目をそろえ、修正を1か所にするため）
   ArticleSummaryLoader.tsx  lib から記事1件と、次の記事（一覧から探す）を取り、ArticleSummaryView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
-  NextArticle.tsx     要約のページの下の「次の記事」の表示（区切り線、ラベル、ArticleHeader に ArticleTitleLink を入れる）。見た目は NextArticle.module.css。API は呼ばない
+  NextArticle.tsx     要約のページの下の「次の記事」の表示（枠だけのカードの中に、ラベル、ArticleHeader に ArticleTitleLink を入れる）。見た目は NextArticle.module.css。API は呼ばない
   ArticleSourceLoader.tsx   lib から記事1件を取り、ArticleSourceView に渡す。見つからないときは notFound() を呼ぶ。エラーのときの表示もここ
   BackToSummaryLink.tsx  「要約に戻る」のリンク。LinkButton に、リンク先 `/articles/{id}` と文字を渡す。ArticleSourceView が使う
   BackToTopLink.tsx   「トップページに戻る」のリンク。LinkButton に、リンク先 `/` と文字を渡す。ArticleSummaryView、取得失敗の表示、not-found.tsx で共通に使う（理由: 複数の場所で同じものを使い、修正を1か所にするため）
   LinkButton.tsx      ボタンに見えるリンク。リンク先(href)と中身(文字)を受け取って、リンクを出す。見た目(白抜き、大きさ)は LinkButton.module.css で決める。SourceLink、BackToTopLink、BackToSummaryLink が使う（理由：ボタンの見た目の決まりを、1か所にするため）。'use client' は付けない（理由：next/link の Link は、サーバー側の部品からも使えるため）。API は呼ばない
   LinkButton.module.css  ボタンに見えるリンクの見た目。LinkButton だけが使う
-  SiteHeading.tsx     見出し「海外ニュース要約」。`/` へのリンクにする。見た目(下線・字体)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、articles/[id]/source/page.tsx、not-found.tsx で共通に使う（理由：4か所で同じものを使い、修正を1か所にするため）。API は呼ばない
+  SiteHeading.tsx     見出し(h1)。ロゴの画像(`public/images/logo.png`)を、`/` へのリンクにして出す。見た目(大きさ・枠)は SiteHeading.module.css で決める。page.tsx、articles/[id]/page.tsx、articles/[id]/source/page.tsx、not-found.tsx で共通に使う（理由：4か所で同じものを使い、修正を1か所にするため）。API は呼ばない
   StatusMessage.tsx   0件・エラーの文。左に線を引いた見た目(StatusMessage.module.css)で出す。ArticleList、ArticleSummaryLoader、ArticleSourceLoader が使う（理由：0件とエラーの見た目を、1か所にするため）。API は呼ばない
   cachedArticles.ts   記事の取得結果を、サーバー側に一定時間ためる（Next.js の `"use cache"`）。lib の fetchArticles と fetchArticleDetail を、ためる付きで呼ぶ。ArticleList、ArticleSummaryLoader、ArticleSourceLoader が使う（理由：ためる処理を1か所にし、lib に Next.js を持ち込まないため）。API の検証や整形はしない
   siteTitle.ts        サイトの名前（定数 SITE_TITLE）。見出しとタブの題名で共通に使う（理由: 修正を1か所にするため）
@@ -479,11 +479,11 @@ frontend/app/page.tsx
 
 frontend/app/articles/[id]/page.tsx
   ArticleSummaryPage    見出し（SiteHeading）を出し、ArticleSummaryLoader を並べる。Suspense は使わない。`export const instant = false` を付ける（理由は ArticleSourcePage と同じ）
-  generateMetadata      ブラウザのタブの題名を「記事名 - 海外ニュース要約」にする。題名は getArticleSummaryTitle から受け取る
+  generateMetadata      ブラウザのタブの題名を「記事名 - 海外news要約byずんだ」にする。題名は getArticleSummaryTitle から受け取る
 
 frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage     見出し（SiteHeading）を出し、ArticleSourceLoader を並べる。Suspense は使わない（理由: 読み込み中は一覧のボタンに出すため、ページに読み込み中の枠は要らない。6screen-design.md の3章）。`export const instant = false` を付ける（理由: Suspense なしで取得を待つページは、Cache Components のビルドの検査で止まるため。Next.js の docs `instant.md`）
-  generateMetadata      ブラウザのタブの題名を「記事名(元ソース) - 海外ニュース要約」にする（Next.js が呼ぶ関数）。題名は getArticleSourceTitle から受け取る（理由: app は lib を呼ばないため。依存ルールの4）
+  generateMetadata      ブラウザのタブの題名を「記事名(元ソース) - 海外news要約byずんだ」にする（Next.js が呼ぶ関数）。題名は getArticleSourceTitle から受け取る（理由: app は lib を呼ばないため。依存ルールの4）
 
 frontend/app/articles/[id]/not-found.tsx
   ArticleNotFound       「記事が見つかりません。記事は、要約から48時間たつと削除されます。」と「トップページに戻る」を出す
@@ -513,7 +513,7 @@ frontend/components/BackToSummaryLink.tsx
   BackToSummaryLink     「要約に戻る」のリンク（`/articles/{id}`）。リンクは LinkButton で出す
 
 frontend/components/SiteHeading.tsx
-  SiteHeading           見出し「海外ニュース要約」を、`/` へのリンクとして出す
+  SiteHeading           見出し(h1)として、ロゴの画像を、`/` へのリンクとして出す
 
 frontend/components/StatusMessage.tsx
   StatusMessage         0件・エラーの文を、状態の知らせだと分かる見た目で出す
@@ -528,7 +528,7 @@ frontend/components/ArticleSummaryLoader.tsx
   loadNextArticle       lib から記事一覧を取り、次の記事を返す。取得に失敗したら、ログに残して null を返す（理由：次の記事は補足なので、失敗で要約のページを壊さないため。6screen-design.md の6章）
 
 frontend/components/NextArticle.tsx
-  NextArticleView       次の記事の表示（区切り線、「次の記事」、ArticleHeader に ArticleTitleLink を入れた題名と日時）。取得はしない
+  NextArticleView       次の記事の表示（枠だけのカードの中に、「次の記事」、ArticleHeader に ArticleTitleLink を入れた題名と日時）。取得はしない
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   lib から記事1件を取り、ArticleSourceView に渡す。見つからなければ notFound() を呼び、失敗すればエラー文を出す
@@ -601,7 +601,7 @@ frontend/components/LinkButton.tsx
 
 frontend/components/SiteHeading.tsx
   SiteHeading()               () -> JSX.Element
-                              h1 の中に、`/` へのリンク（aタグ）で SITE_TITLE を出す（props なし）
+                              h1 の中に、`/` へのリンク（aタグ）を置き、その中にロゴの画像（`/images/logo.png`、幅360・高さは縦横比から約76。`alt` は SITE_TITLE）を出す（props なし）。画像の大きさ（1276×270）と表示の幅は、定数にする（LOGO_IMAGE_PATH、LOGO_SOURCE_WIDTH、LOGO_SOURCE_HEIGHT）
 
 frontend/components/StatusMessage.tsx
   StatusMessage(props)        ({ children: ReactNode, role?: "alert" }) -> JSX.Element
@@ -630,7 +630,7 @@ frontend/components/ArticleSummaryLoader.tsx
                               getCachedArticles の結果を findNextArticle に渡す。例外は投げず、ログに残して null を返す
                               ArticleSummaryLoader は、getCachedArticleDetail と loadNextArticle を同時に始める（理由：2つの通信を順に待つと、表示が遅くなるため）
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
-                              成功なら「記事名 - 海外ニュース要約」。null なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」
+                              成功なら「記事名 - 海外news要約byずんだ」。null なら「記事が見つかりません - 海外news要約byずんだ」。それ以外の例外なら「海外news要約byずんだ」
 
 frontend/components/NextArticle.tsx
   NextArticleView(props)      ({ article: Article }) -> JSX.Element
@@ -642,7 +642,7 @@ frontend/components/ArticleSourceLoader.tsx
   ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
                               ArticleHeader の下に区切り線、fetchedBody と BackToSummaryLink を出す
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
-                              成功なら「記事名(元ソース) - 海外ニュース要約」。null（見つからない）なら「記事が見つかりません - 海外ニュース要約」。それ以外の例外なら「海外ニュース要約」（例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため）
+                              成功なら「記事名(元ソース) - 海外news要約byずんだ」。null（見つからない）なら「記事が見つかりません - 海外news要約byずんだ」。それ以外の例外なら「海外news要約byずんだ」（例外は投げず、ログに残す。理由: タブの題名のせいで、ページ全体をエラーにしないため）
                               ページ本体と同じ記事を取るが、Next.js は同じリクエスト中の同じ fetch をまとめるので、backend への通信は1回で済む（Next.js の docs `glossary.md` の Memoization。同じURL・同じ options の GET が対象）
 ---------------------------------------
 frontend/components/cachedArticles.ts
@@ -703,8 +703,8 @@ frontend/lib/articles.ts
 | 4 | `lib`: `fetchArticles`、`getApiBaseUrl` | 200 で記事の配列 / 2xx 以外は例外。環境変数があればその値、無ければ既定値 |
 | 5 | `lib`: `isArticleDetail`、`parseArticleDetail`、`splitParagraphs` | 5項目が揃えば `fetchedAtText` と `summarizedParagraphs` 付き。splitParagraphs は、改行（1つ・2つ以上・`\r\n`）で分かれ、前後の空白が除かれ、改行が無ければ1要素 / 項目が空、型が違う、日時が読めない、要約が空白と改行だけなら例外。splitParagraphs は、空白だけなら空の配列 |
 | 6 | `lib`: `fetchArticleDetail` | 200 で記事1件 / 404 は null / 404 と 2xx 以外は例外。id は URL に入れる前にエンコードされる |
-| 7 | `components`: `ArticleHeader`、`LinkButton`、`ArticleTitleLink`、`SourceLink`、`BackToTopLink`、`BackToSummaryLink`、`ArticleCard` | ArticleCard は、題名のリンク先が `/articles/{id}`、日時・要約が出て、ボタンが無い / 長い題名でも日時が出る。ArticleHeader は、文字でもリンクでも h2 の中に題名が出る。ArticleTitleLink は、移動中なら題名と「読み込み中…」の両方、そうでなければ題名だけ。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない（失敗側）。SourceLink は、行き先が `/articles/{id}/source` で、移動中（pending）なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。BackToSummaryLink は、「要約に戻る」で、行き先が `/articles/{id}`。SiteHeading は、見出し（h1）の中に「海外ニュース要約」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない（0件を alert にしない） |
+| 7 | `components`: `ArticleHeader`、`LinkButton`、`ArticleTitleLink`、`SourceLink`、`BackToTopLink`、`BackToSummaryLink`、`ArticleCard` | ArticleCard は、題名のリンク先が `/articles/{id}`、日時・要約が出て、ボタンが無い / 長い題名でも日時が出る。ArticleHeader は、文字でもリンクでも h2 の中に題名が出る。ArticleTitleLink は、移動中なら題名と「読み込み中…」の両方、そうでなければ題名だけ。LinkButton は、渡した href と文字のリンクを出し、ボタンの見た目のクラスが付く / href が空なら出さない（失敗側）。SourceLink は、行き先が `/articles/{id}/source` で、移動中（pending）なら「読み込み中…」、そうでなければ「元ソースを見る」。BackToTopLink は、「トップページに戻る」で、行き先が `/`。BackToSummaryLink は、「要約に戻る」で、行き先が `/articles/{id}`。SiteHeading は、見出し（h1）の中に「海外news要約byずんだ」のリンクがあり、行き先が `/`。StatusMessage は、渡した文と role が出る / role を渡さなければ role が付かない（0件を alert にしない） |
 | 8 | `components`: `cachedArticles`（`getCachedArticles`、`getCachedArticleDetail`）、`ArticleListView`、`ArticleList` | cachedArticles は、`next/cache` の `cacheLife` を偽物に差し替えて試す。lib の結果をそのまま返し、引数（baseUrl、id）をそのまま lib に渡し、`cacheLife` を 60・600・86400秒で呼ぶ。getCachedArticleDetail は null もそのまま返す / lib が例外を投げたら、そのまま投げる。`"use cache"` が実際に効くかは、単体テストでは確かめられないので、本物の `next build` と `next start` で、2回目の取得が速いことを見る（理由：jsdom は Next.js のキャッシュを持たないため）。ArticleList は、記事が並ぶ / 0件で案内文（StatusMessage、role なし）。取得に失敗したらエラー文（StatusMessage、`role="alert"`）で、詳細は出ない |
-| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・区切り線・要約の段落（段落の数だけ p）・「トップページに戻る」と「元ソースを見る」・次の記事（「次の記事」と、リンク先が `/articles/{次のid}` の題名と日時）が、この順で出る。nextArticle が null なら「次の記事」が出ない。loadNextArticle は、次の記事を返す / 一覧の取得に失敗したら null で、例外を投げない。一覧の取得に失敗しても、要約は出る。NextArticleView は、ラベル・題名のリンク・日時が出て、要約の1行は出ない。タブの題名は「記事名 - 海外ニュース要約」。元ソースは、題名・日時・区切り線・英語の本文（`lang="en"`）・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外ニュース要約」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外ニュース要約」、例外なら「海外ニュース要約」 |
+| 9 | `components`: `ArticleSummaryView`、`ArticleSummaryLoader`、`getArticleSummaryTitle`、`ArticleSourceView`、`ArticleSourceLoader`、`getArticleSourceTitle` | 要約は、題名・日時・区切り線・要約の段落（段落の数だけ p）・「トップページに戻る」と「元ソースを見る」・次の記事（「次の記事」と、リンク先が `/articles/{次のid}` の題名と日時）が、この順で出る。nextArticle が null なら「次の記事」が出ない。loadNextArticle は、次の記事を返す / 一覧の取得に失敗したら null で、例外を投げない。一覧の取得に失敗しても、要約は出る。NextArticleView は、ラベル・題名のリンク・日時が出て、要約の1行は出ない。タブの題名は「記事名 - 海外news要約byずんだ」。元ソースは、題名・日時・区切り線・英語の本文（`lang="en"`）・「要約に戻る」が出る。タブの題名は「記事名(元ソース) - 海外news要約byずんだ」 / 両方とも null なら `notFound()` が呼ばれる、例外ならエラー文。タブの題名は、null なら「記事が見つかりません - 海外news要約byずんだ」、例外なら「海外news要約byずんだ」 |
 | 10 | `app`: `Home`、`ArticleSummaryPage`、`ArticleSourcePage`、`ArticleNotFound` | 見出しと一覧（または要約、元ソース）が並ぶ。見出しの中のリンクの行き先が `/`（4画面とも）。`params` の id が渡る。`ArticleNotFound` に、案内文と「トップページに戻る」が出る。`generateMetadata` の title が、getArticleSummaryTitle（元ソースは getArticleSourceTitle）の結果になる / `Home` は取得中に「読み込み中」を出す。`ArticleSummaryPage` と `ArticleSourcePage` は Suspense で包まない。`ArticleNotFound` の案内文には、0件・エラーの見た目（StatusMessage）を付けない |
 | 11 | 依存ルール | `lib` が React と Next.js を import していない / 表示専用の部品が `lib` の関数を import していない |

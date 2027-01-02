@@ -432,13 +432,13 @@ components/
   ArticleTitleLink.tsx  The link from a title in the list to the summary page (`/articles/{id}`). While the page is moving, it shows "Loading..." after the title. The look is in ArticleTitleLink.module.css. It is a part that runs in the browser ('use client'. Reason: useLinkStatus can be used only in the browser). It does not call the API
   ArticleHeader.tsx   One line of title and fetch time. Used in common by ArticleCard, ArticleSummaryView, and ArticleSourceView. The title can be text or a link (Reason: to keep the look the same and to fix it in one place)
   ArticleSummaryLoader.tsx  Gets one article, and the next article (found in the list), and passes them to ArticleSummaryView. It calls notFound() when the article is not found. It also shows the display for errors
-  NextArticle.tsx     The display of "次の記事" (Next article) at the bottom of the summary page (a divider line, a label, and ArticleHeader with ArticleTitleLink inside). Its look is in NextArticle.module.css. It does not call the API
+  NextArticle.tsx     The display of "次の記事" (Next article) at the bottom of the summary page (in a card with a border only: a label, and ArticleHeader with ArticleTitleLink inside). Its look is in NextArticle.module.css. It does not call the API
   ArticleSourceLoader.tsx   Gets one article from lib and passes it to ArticleSourceView. It calls notFound() when the article is not found. It also shows the display for errors
   BackToSummaryLink.tsx  The "Back to summary" link. It passes the link target `/articles/{id}` and the text to LinkButton. ArticleSourceView uses it
   BackToTopLink.tsx   The "Back to top page" link. It passes the link target `/` and the text to LinkButton. Used in common by ArticleSummaryView, the display for fetching failure, and not-found.tsx (Reason: the same part is used in several places, and we fix it in one place)
   LinkButton.tsx      A link that looks like a button. It takes the link target (href) and the content (text), and shows the link. The look (outline style, size) is decided in LinkButton.module.css. SourceLink, BackToTopLink, and BackToSummaryLink use it (Reason: to keep the rules of the look of the buttons in one place). It has no 'use client' (Reason: `Link` of next/link can be used also from a part that runs on the server). It does not call the API
   LinkButton.module.css  The look of the link that looks like a button. Only LinkButton uses it
-  SiteHeading.tsx     The heading "海外ニュース要約". It is a link to `/`. The look (underline, font) is decided in SiteHeading.module.css. Used in common by page.tsx, articles/[id]/page.tsx, articles/[id]/source/page.tsx, and not-found.tsx (Reason: to use the same thing in four places and fix it in one place). It does not call the API
+  SiteHeading.tsx     The heading (h1). It shows the logo image (`public/images/logo.png`) as a link to `/`. The look (size, border) is decided in SiteHeading.module.css. Used in common by page.tsx, articles/[id]/page.tsx, articles/[id]/source/page.tsx, and not-found.tsx (Reason: to use the same thing in four places and fix it in one place). It does not call the API
   StatusMessage.tsx   The "0 articles" and error messages. Shown with a line on the left (StatusMessage.module.css). Used by ArticleList, ArticleSummaryLoader, and ArticleSourceLoader (Reason: to keep the look of "0 articles" and errors in one place). It does not call the API
   cachedArticles.ts   Keeps the fetched articles on the server side for a set time (`"use cache"` of Next.js). It calls fetchArticles and fetchArticleDetail of lib with the cache. Used by ArticleList, ArticleSummaryLoader, and ArticleSourceLoader (Reason: to keep the caching in one place, and not to bring Next.js into lib). It does not check or format the API data
   siteTitle.ts        The name of the site (the constant SITE_TITLE). Used in common by the heading and the title of the tab (Reason: to fix it in one place)
@@ -495,11 +495,11 @@ frontend/app/page.tsx
 
 frontend/app/articles/[id]/page.tsx
   ArticleSummaryPage    Shows the heading (SiteHeading) and places ArticleSummaryLoader. It does not use Suspense. It has `export const instant = false` (the reason is the same as ArticleSourcePage)
-  generateMetadata      Makes the title of the browser tab "article name - 海外ニュース要約". It gets the title from getArticleSummaryTitle
+  generateMetadata      Makes the title of the browser tab "article name - 海外news要約byずんだ". It gets the title from getArticleSummaryTitle
 
 frontend/app/articles/[id]/source/page.tsx
   ArticleSourcePage     Shows the heading (SiteHeading) and places ArticleSourceLoader. It does not use Suspense (Reason: while loading, we show it on the button of the list, so the page needs no loading frame. Chapter 3 of 6screen-design.md). It has `export const instant = false` (Reason: a page that waits for fetching without Suspense is stopped by the build check of Cache Components. The Next.js docs `instant.md`)
-  generateMetadata      Makes the title of the browser tab "article name(元ソース) - 海外ニュース要約" (元ソース means original source) (a function that Next.js calls). It gets the title from getArticleSourceTitle (Reason: app does not call lib. Rule 4 of the dependency rules)
+  generateMetadata      Makes the title of the browser tab "article name(元ソース) - 海外news要約byずんだ" (元ソース means original source) (a function that Next.js calls). It gets the title from getArticleSourceTitle (Reason: app does not call lib. Rule 4 of the dependency rules)
 
 frontend/app/articles/[id]/not-found.tsx
   ArticleNotFound       Shows "記事が見つかりません。記事は、要約から48時間たつと削除されます。" (Article not found. An article is deleted 48 hours after its summary.) and "トップページに戻る" (Back to top page)
@@ -527,7 +527,7 @@ frontend/components/BackToSummaryLink.tsx
   BackToSummaryLink     The "Back to summary" link (`/articles/{id}`). It shows the link with LinkButton
 
 frontend/components/SiteHeading.tsx
-  SiteHeading           Shows the heading "海外ニュース要約" as a link to `/`
+  SiteHeading           Shows the logo image as a link to `/`, as the heading (h1)
 
 frontend/components/StatusMessage.tsx
   StatusMessage         Shows the "0 articles" and error messages with a look that tells they are states
@@ -542,7 +542,7 @@ frontend/components/ArticleSummaryLoader.tsx
   loadNextArticle       Gets the list of articles from lib and returns the next article. If fetching fails, it writes to the log and returns null (Reason: the next article is a supplement, so a failure must not break the summary page. See chapter 6 of `6screen-design.md`)
 
 frontend/components/NextArticle.tsx
-  NextArticleView       The display of the next article (a divider line, "次の記事", and the title and time, with ArticleTitleLink in ArticleHeader). It does not fetch
+  NextArticleView       The display of the next article (in a card with a border only: "次の記事", and the title and time, with ArticleTitleLink in ArticleHeader). It does not fetch
 
 frontend/components/ArticleSourceLoader.tsx
   ArticleSourceLoader   Gets one article from lib and passes it to ArticleSourceView. Calls notFound() if not found, and shows an error message if fetching fails
@@ -613,7 +613,7 @@ frontend/components/LinkButton.tsx
 
 frontend/components/SiteHeading.tsx
   SiteHeading()               () -> JSX.Element
-                              Shows SITE_TITLE inside h1, as a link (a tag) to `/` (no props)
+                              Puts a link (a tag) to `/` inside h1, and shows the logo image inside it (`/images/logo.png`, 360 wide, about 76 high from the aspect ratio; `alt` is SITE_TITLE) (no props). The size of the image (1276×270) and the display width are constants (LOGO_IMAGE_PATH, LOGO_SOURCE_WIDTH, LOGO_SOURCE_HEIGHT)
 
 frontend/components/StatusMessage.tsx
   StatusMessage(props)        ({ children: ReactNode, role?: "alert" }) -> JSX.Element
@@ -640,7 +640,7 @@ frontend/components/ArticleSummaryLoader.tsx
                               Passes the result of the list to findNextArticle. It throws no exception. It writes to the log and returns null
                               ArticleSummaryLoader starts fetching the article and loadNextArticle at the same time (Reason: waiting for the two communications one by one makes the display slow)
   getArticleSummaryTitle(id)  (id: string) -> Promise<string>
-                              On success, "article name - 海外ニュース要約". For null, "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約"
+                              On success, "article name - 海外news要約byずんだ". For null, "記事が見つかりません - 海外news要約byずんだ". For any other exception, "海外news要約byずんだ"
 
 frontend/components/NextArticle.tsx
   NextArticleView(props)      ({ article: Article }) -> JSX.Element
@@ -652,7 +652,7 @@ frontend/components/ArticleSourceLoader.tsx
   ArticleSourceView(props)    ({ detail: ArticleDetail }) -> JSX.Element
                               Under ArticleHeader, shows a divider line, fetchedBody, and BackToSummaryLink
   getArticleSourceTitle(id)   (id: string) -> Promise<string>
-                              On success, "article name(元ソース) - 海外ニュース要約". For null (not found), "記事が見つかりません - 海外ニュース要約". For any other exception, "海外ニュース要約" (it does not throw, and writes to the log. Reason: so that the title of the tab does not make the whole page an error)
+                              On success, "article name(元ソース) - 海外news要約byずんだ". For null (not found), "記事が見つかりません - 海外news要約byずんだ". For any other exception, "海外news要約byずんだ" (it does not throw, and writes to the log. Reason: so that the title of the tab does not make the whole page an error)
                               It gets the same article as the page itself, but Next.js merges the same fetch in the same request, so the communication with the backend is done once (Memoization in the Next.js docs `glossary.md`. It applies to a GET with the same URL and the same options)
 ---------------------------------------
 frontend/components/cachedArticles.ts
@@ -713,8 +713,8 @@ Order:
 | 4 | `lib`: `fetchArticles`, `getApiBaseUrl` | An array of articles for 200 / an exception for anything other than 2xx. The value of the environment variable if it is set, the default value if not |
 | 5 | `lib`: `isArticleDetail`, `parseArticleDetail`, `splitParagraphs` | If the five fields are there, the result has `fetchedAtText` and `summarizedParagraphs`. splitParagraphs splits at line breaks (one, two or more, and `\r\n`), removes spaces at the start and end, and returns one item if there is no line break / an exception if a field is empty, a type is wrong, the date and time cannot be read, or the summary has only spaces and line breaks. splitParagraphs returns an empty array for only spaces |
 | 6 | `lib`: `fetchArticleDetail` | One article for 200 / null for 404 / an exception for anything other than 404 and 2xx. The id is encoded before it goes into the URL |
-| 7 | `components`: `ArticleHeader`, `LinkButton`, `ArticleTitleLink`, `SourceLink`, `BackToTopLink`, `BackToSummaryLink`, `ArticleCard` | ArticleCard: the link target of the title is `/articles/{id}`, the date and time and the summary are shown, and there is no button / the date and time is shown even for a long title. ArticleHeader shows the title inside h2, for both text and a link. ArticleTitleLink shows both the title and "Loading..." while moving, and only the title otherwise. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink: the link target is `/articles/{id}/source`, and it shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. BackToSummaryLink shows "Back to summary", and the link target is `/articles/{id}`. SiteHeading has the link "海外ニュース要約" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
+| 7 | `components`: `ArticleHeader`, `LinkButton`, `ArticleTitleLink`, `SourceLink`, `BackToTopLink`, `BackToSummaryLink`, `ArticleCard` | ArticleCard: the link target of the title is `/articles/{id}`, the date and time and the summary are shown, and there is no button / the date and time is shown even for a long title. ArticleHeader shows the title inside h2, for both text and a link. ArticleTitleLink shows both the title and "Loading..." while moving, and only the title otherwise. LinkButton shows a link with the given href and text, and the class of the button look is added / it shows nothing if href is empty (failure side). SourceLink: the link target is `/articles/{id}/source`, and it shows "Loading..." while moving (pending), and "View original source" otherwise. BackToTopLink shows "Back to top page", and the link target is `/`. BackToSummaryLink shows "Back to summary", and the link target is `/articles/{id}`. SiteHeading has the link "海外news要約byずんだ" inside the heading (h1), and the link target is `/`. StatusMessage shows the given text and role / if role is not given, no role is added ("0 articles" is not an alert) |
 | 8 | `components`: `cachedArticles` (`getCachedArticles`, `getCachedArticleDetail`), `ArticleListView`, `ArticleList` | cachedArticles is tested with `cacheLife` of `next/cache` replaced by a fake. It returns the result of lib as it is, passes the arguments (baseUrl, id) to lib as they are, and calls `cacheLife` with 60, 600, and 86400 seconds. getCachedArticleDetail returns null as it is / if lib throws, it throws as it is. Whether `"use cache"` really works cannot be checked by a unit test, so we check with a real `next build` and `next start` that the second fetch is faster (Reason: jsdom has no Next.js cache). ArticleList: Articles are listed / a guide message for 0 articles (StatusMessage, no role). If fetching fails, an error message (StatusMessage, `role="alert"`) without details |
-| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, a divider line, the paragraphs of the summary (one p per paragraph), "Back to top page", "View original source", and the next article ("次の記事", and the title with a link to `/articles/{next id}`, and the time) are shown in this order. If nextArticle is null, "次の記事" is not shown. loadNextArticle returns the next article / returns null without throwing if fetching the list fails. Even if fetching the list fails, the summary is shown. NextArticleView shows the label, the title link, and the time, and does not show the one-line summary. The title of the tab is "article name - 海外ニュース要約". Original source: the title, the date and time, a divider line, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外ニュース要約" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外ニュース要約" for null, and "海外ニュース要約" for an exception |
+| 9 | `components`: `ArticleSummaryView`, `ArticleSummaryLoader`, `getArticleSummaryTitle`, `ArticleSourceView`, `ArticleSourceLoader`, `getArticleSourceTitle` | Summary: the title, the date and time, a divider line, the paragraphs of the summary (one p per paragraph), "Back to top page", "View original source", and the next article ("次の記事", and the title with a link to `/articles/{next id}`, and the time) are shown in this order. If nextArticle is null, "次の記事" is not shown. loadNextArticle returns the next article / returns null without throwing if fetching the list fails. Even if fetching the list fails, the summary is shown. NextArticleView shows the label, the title link, and the time, and does not show the one-line summary. The title of the tab is "article name - 海外news要約byずんだ". Original source: the title, the date and time, a divider line, the English body (`lang="en"`), and "Back to summary" are shown. The title of the tab is "article name(元ソース) - 海外news要約byずんだ" / for both, `notFound()` is called for null, and an error message for an exception. The title of the tab is "記事が見つかりません - 海外news要約byずんだ" for null, and "海外news要約byずんだ" for an exception |
 | 10 | `app`: `Home`, `ArticleSummaryPage`, `ArticleSourcePage`, `ArticleNotFound` | The heading and the list (or the summary, or the original source) are placed. The link inside the heading goes to `/` (on all four screens). The id of `params` is passed. `ArticleNotFound` shows the guide message and "Back to top page". The title of `generateMetadata` is the result of getArticleSummaryTitle (getArticleSourceTitle for the original source) / `Home` shows "Loading" while fetching. `ArticleSummaryPage` and `ArticleSourcePage` are not wrapped in Suspense. The guide message of `ArticleNotFound` does not get the look of "0 articles" and errors (StatusMessage) |
 | 11 | Dependency rules | `lib` does not import React or Next.js / the display-only parts do not import functions of `lib` |
