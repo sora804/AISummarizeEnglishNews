@@ -52,7 +52,7 @@ services/
 
 ------------
 domain/
-  models.py   記事などのデータの形と、外部部品の約束（ArticleRepository, Summarizer, Scraper）
+  models.py   記事などのデータの形と、外部部品の約束（ArticleRepository, Summarizer, Scraper, RssReader）
   HTTPreq.py getの部分で判断すること
   fetch.py    どんなものを取る？業務判断。取得先URLの一覧（FETCH_SITE_URLS）もここ
   summarize.py   
@@ -63,6 +63,7 @@ infra/
   db.py db操作のみ担当
   connectAI.py geminiAPIの接続部分のみ担当
   scraper.py  Scrapyで記事を取る部分のみ担当
+  rssReader.py  RSSで記事を取る部分のみ担当（BBC、Bloomberg を足すときに使う。1requirements.md）
   settings.py .env と環境変数から設定を読む部分のみ担当
 ------------
 test/
@@ -132,6 +133,7 @@ backend/services/services.py
   registerFetchSites        取得先URLの一覧（FETCH_SITE_URLS）と同じになるよう、fetchSiteテーブルを更新する
   fetchHandler              URLを1つずつ取得して保存し、終わると summarizeHandler、deleteExpiredArticles の順に動かす
   fetchUrl                  1つのURLから記事を取得し、saveArticleIfNew に渡す
+  fetchArticles             URLの種類に合わせて記事を取る。RSSのURLなら rssReader、そうでなければ scraper
   saveArticleIfNew          記事が新しければ保存する
   summarizeHandler          未要約の記事を1件ずつ要約して保存する
   summarizeArticle          1件の記事を要約して保存する
@@ -144,6 +146,7 @@ backend/domain/models.py
   ArticleRepository         DB操作の約束（infra/db.py が満たす）
   Summarizer                要約の約束（infra/connectAI.py が満たす）
   Scraper                   取得の約束（infra/scraper.py が満たす）
+  RssReader                 RSSでの取得の約束（infra/rssReader.py が満たす）
 
 backend/domain/HTTPreq.py
   getRule                   GET /articles で返す4項目が全て非空か検査する
@@ -152,7 +155,10 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 取得した記事を保存してよいか判断する
   isWithinFetchWindow       公開日時が、実行時刻から24時間以内か判断する
+  isRssFeedUrl              URLがRSSのフィードか判断する（RSS_FEED_URLS に含まれるか）
+  createArticleId           記事のURLから、Article の id（SHA-256の16進64文字）を作る。scraper.py と rssReader.py で共通に使う
   FETCH_SITE_URLS           取得先URLの一覧（定数）。今回は The Guardian のみ
+  RSS_FEED_URLS             FETCH_SITE_URLS のうち、RSSで取るURL（定数）。今回は空。BBC の business、Bloomberg の markets・economics を足すときに入れる
   FETCH_WINDOW_HOURS        取る記事の範囲（時間）。24
 
 backend/domain/summarize.py
@@ -188,6 +194,11 @@ backend/infra/scraper.py
   runSpider                 Scrapyで1つの一覧ページを取得する
   scrapeArticles            別プロセスでScrapyを動かし、一覧ページの記事のうち24時間以内のものを取る
 
+backend/infra/rssReader.py
+  parsePublishedAt          RSSの公開日時（RFC 822形式）を、タイムゾーン付きの日時にする
+  parseRssEntries           RSSの文字列から、記事の候補（題名、本文、URL、公開日時）を集める
+  fetchRssArticles          RSSのURLを取得し、公開が24時間以内の記事を返す
+
 backend/infra/settings.py
   Settings                  設定（geminiApiKey, databaseUrl, scheduleCron）
   loadSettings              .env と環境変数から設定を読む
@@ -203,7 +214,9 @@ ArticleDetail        (backend/domain/models.py)  { id: str, title: str, summariz
 ArticleRepository    (backend/domain/models.py)  db.py の関数（getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleDetail）と同じ形
 Summarizer           (backend/domain/models.py)  summarizeText と同じ形
 Scraper              (backend/domain/models.py)  scrapeArticles と同じ形
-HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
+RssReader            (backend/domain/models.py)  fetchRssArticles と同じ形
+HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, rssReader: RssReader, summarizer: Summarizer }
+RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]。RSSで取るURLの一覧（定数）。今回は空
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
 FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]。取得先URLの一覧（定数）。今回は The Guardian のみ（`https://www.theguardian.com/uk/business`。記事ではなく一覧ページ）
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int。24
@@ -253,7 +266,10 @@ backend/services/services.py
                               1件の失敗は記録して次へ進み、例外は外に出さない。取得や要約が失敗しても、終わったら summarizeHandler、deleteExpiredArticles の順に必ず呼ぶ
   fetchUrl(url, dependencies)
                               (url: str, dependencies: HandlerDependencies) -> None
-                              失敗は記録して終了する
+                              fetchArticles で取った記事を、saveArticleIfNew に渡す（保存と要約は、取得方法によらず同じ）。失敗は記録して終了する
+  fetchArticles(url, dependencies)
+                              (url: str, dependencies: HandlerDependencies) -> list[Article]
+                              isRssFeedUrl(url) が True なら rssReader の fetchRssArticles、False なら scraper の scrapeArticles で取る（早期returnで分け、入れ子のifにしない）。失敗は例外のまま伝える（理由：fetchUrl が記録するため。1つの関数は1つの目的にするため、取る処理と記録を分けた）
   saveArticleIfNew(article, dependencies)
                               (article: Article, dependencies: HandlerDependencies) -> None
                               重複や空の項目がある記事は保存しない。失敗は記録して終了する
@@ -277,6 +293,10 @@ backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
                               (publishedAt: datetime, now: datetime) -> bool
                               公開から FETCH_WINDOW_HOURS 以内なら True。24時間より前、または未来の日時なら False。タイムゾーンが付いていなければ ValueError
+  isRssFeedUrl(url)           (url: str) -> bool
+                              RSS_FEED_URLS に含まれれば True。空文字は False
+  createArticleId(url)        (url: str) -> str
+                              url の SHA-256 の16進64文字。url が空なら ValueError（理由：id が空の記事を作らないため。infra 同士は呼び合えないので、共通の計算は domain に置く）
   fetchRule(scrapedArticle, existingArticle)
                               (scrapedArticle: Article, existingArticle: Article | None) -> bool
                               保存してよければ True。id が重複、または title・本文が空なら False
@@ -336,6 +356,15 @@ backend/infra/scraper.py
   scrapeArticles(url)         (url: str) -> list[Article]
                               url は一覧ページ。公開が24時間以内の記事だけ返す（isWithinFetchWindow で判定。公開日時はArticleに入れない）。公開日時が読み取れない記事は飛ばす。一覧ページの取得に失敗すれば例外。個別の記事の失敗は、その記事だけ飛ばす
 
+backend/infra/rssReader.py
+  parsePublishedAt(pubDateText)
+                              (pubDateText: str) -> datetime | None
+                              RFC 822形式の日時を、タイムゾーン付きにする。読めなければ None。タイムゾーンが無ければ UTC とみなす（理由：判定がずれないよう、必ず付けるため）
+  parseRssEntries(feedText)   (feedText: str) -> list[dict]
+                              各要素は { title: str, body: str, url: str, publishedAt: datetime | None }。RSSとして読めなければ ValueError。題名や本文が無い項目は空文字（保存の可否は domain の fetchRule が決める）。公開日時が読めなければ None（タイムゾーン付きにそろえる）
+  fetchRssArticles(url)       (url: str) -> list[Article]
+                              url はRSSのURL。公開が24時間以内の記事だけ返す（isWithinFetchWindow で判定）。公開日時が None の項目は飛ばす。id は createArticleId(記事のURL)。RSSの取得に失敗すれば例外
+
 backend/infra/settings.py
   loadSettings()              () -> Settings
                               必須の環境変数が無ければ ValueError
@@ -348,6 +377,15 @@ backend/infra/settings.py
 - 別プロセスの出力(JSON)は、ASCII だけで書く。理由: 親プロセスと文字コードが違う環境(Windows)でも、読み取りに失敗しないため。
 - 設定は定数（`RETRY_TIMES`、`DOWNLOAD_DELAY`、`ROBOTSTXT_OBEY = True`）。理由: 取得先の負荷を抑え、数値を定数にするため。
 - FastAPI から呼ぶ場合は、別プロセスで実行する。理由: Scrapy は Twisted の reactor を使い、同じプロセスでは再起動できないため。cron から起動するなら、この問題は起きない。
+
+# 7.5 RSS 部分
+- 対象は BBC の business、Bloomberg の markets・economics（1requirements.md）。CNN は使わない。今回は RSS_FEED_URLS を空にしておき、The Guardian が動いてから足す。
+- スクレイピングはしない。記事のページは取らず、RSSの項目だけで Article を作る（理由: 1requirements.md で、BBC・Bloomberg はスクレイピングをしないと決めたため）。
+- 本文（fetchedBody）には、RSSの本文（description など）を入れる。全文ではなく、短い場合がある。AI要約は、今の The Guardian と同じ summarizeArticle で行う。
+- RSSの取得（HTTP）は、Scrapy を使わず、標準の HTTP クライアントで行う（理由: Scrapy は別プロセスが要り、RSS1枚の取得には重いため）。`robots.txt` と各サイトの規約は、足す前に原文で確認する（1requirements.md）。
+- 未決（理由：実際のRSSを見ないと決められないため）:
+  - RSSの本文が短すぎて、要約の質が下がらないか。足りなければ、取得方法を見直す。
+  - RSS解析に、ライブラリ（feedparser など）を使うか、標準の XML 解析で書くか。
 
 # 8. TDDで進める順番
 各関数を「テストを書く（失敗する）→最小の実装で通す→整える」の順で作る。進め方は 5how-to-code.md（backend と frontend で共通）。理由: 先に入出力を決めると、この設計書の型がそのままテストになるため。

@@ -19,6 +19,17 @@ AIにチャットで聞くのはめんどくさい
 BBC はやめた（理由：BBC の robots.txt が Scrapy をサイト全体で禁止しており、1件も取れないため。2026-12-27 に確認）
 どの部分？無料公開の範囲
 
+### 追加候補サイトの取得方法（Google ドキュメント「AI要約変更設計」より）
+| 取得元 | RSS | スクレイピング | AI要約 |
+|---|---|---|---|
+| BBC | business（https://feeds.bbci.co.uk/news/business/rss.xml） | しない | The Guardian と同じ方法 |
+| Bloomberg | markets（https://feeds.bloomberg.com/markets/news.rss）／economics（https://feeds.bloomberg.com/economics/news.rss） | しない | The Guardian と同じ方法 |
+
+- CNN は取得しない（理由：RSS が更新停止で使えず、スクレイピングもしないため、取得する手段がない）
+- AI要約は、今の The Guardian と同じ方法でやる（理由：要約の処理を、サイトごとに分けないため。「スクレイピングしたものをAIで日本語で要約する」の節を参照）
+- 今回取得するのは The Guardian のみのまま。BBC と Bloomberg は、The Guardian で動いてから足す
+- robots.txt と各サイトの規約の原文は未確認。足す前に原文で確認する（理由：上の表は、原文を見て書いたものではないため）
+
 ## スクレイピングしたものをDBに保存する
 重複しないようにね
 ？？　具体的にあとでやる

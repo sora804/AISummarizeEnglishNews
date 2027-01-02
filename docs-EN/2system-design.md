@@ -44,6 +44,19 @@ Reason: if we INSERT URLs by hand, every environment needs manual work, and prod
 - Note: the list page also has links to articles outside business (for example, most-read articles). We take them too (because they are "on the page"). In the check on 2026-12-27, 13 of the 50 article links were business.
 - Duplicates are still judged by id (the hash of the URL). Even if we take 24 hours of articles every day, the same article is saved only once.
 
+### Range to fetch (sites fetched by RSS)
+How to fetch BBC business and Bloomberg markets / economics when we add them (`1requirements.md`). They are not in the list (`FETCH_SITE_URLS`) this time. We add them after The Guardian works.
+- Method: we do not follow a list page. We get the RSS URL once, and read the title, body, article URL, and publication time from each item. Reason: we decided not to scrape.
+- Flow: get the RSS → read the publication time of each item and drop items older than 24 hours → pass the rest to the existing flow (save, summarize). How we count 24 hours, and that the publication time is not saved, are the same as in "Range to fetch (The Guardian UK business)" above.
+- The body (fetchedBody) is the body in the RSS. It is not the full article, and it can be short. Reason: we do not get the article page.
+- An item whose publication time cannot be read is skipped, not saved. It is written to the log. Reason: same as The Guardian.
+- The id is the hash of the article URL, calculated in the same way as for The Guardian. Reason: so that the duplicate check is the same whatever the fetch method.
+- Saving, summarizing, and deleting old articles are the same whatever the fetch method. Reason: so that the summary process is not split by site.
+- Which URLs are fetched by RSS is decided by the constant `RSS_FEED_URLS` in the code. Only the URLs in `FETCH_SITE_URLS` that are also in this constant are fetched as RSS. Reason: we keep one list of sources, without adding to the fetchSite table.
+- Note: if the RSS body is short, the quality of the summary may go down. We decide after looking at the real RSS (Undecided in `4detail-design.md`, chapter 7.5).
+- Note: fetching can stop working (the RSS stops updating, the URL changes, or the terms change). We do not fetch CNN because its RSS has stopped updating.
+- For the functions, see `4detail-design.md` (`infra/rssReader.py`).
+
 **Article table** (articles and summaries)
 - id (unique, not null)
 - title (not null)

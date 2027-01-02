@@ -26,6 +26,18 @@ The page we fetch is `https://www.theguardian.com/uk/business` (UK business). Fr
 
 We dropped BBC. Reason: the `robots.txt` of BBC forbids Scrapy on the whole site, so we could not get even one article (checked on 2026-12-27).
 
+#### How to fetch the candidate sites (from the Google Doc "AI要約変更設計")
+
+| Source | RSS | Scraping | AI summary |
+|---|---|---|---|
+| BBC | business (https://feeds.bbci.co.uk/news/business/rss.xml) | No | Same way as The Guardian |
+| Bloomberg | markets (https://feeds.bloomberg.com/markets/news.rss) / economics (https://feeds.bloomberg.com/economics/news.rss) | No | Same way as The Guardian |
+
+- We do not fetch CNN. Reason: its RSS has stopped updating and we do not scrape, so there is no way to get its articles.
+- The AI summary is done in the same way as now for The Guardian. Reason: so that the summary process is not split by site. See "Summarize with AI".
+- This time we still fetch only The Guardian. We add BBC and Bloomberg after it works with The Guardian.
+- We have not checked the original text of each site's `robots.txt` and terms. We check them before adding a site. Reason: the table above was not written from the original texts.
+
 ### Save articles
 
 Fetched articles are saved in a database. We do not save the same article twice. How we check for duplicates is explained in `2system-design.md`.

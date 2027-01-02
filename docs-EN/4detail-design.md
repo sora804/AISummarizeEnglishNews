@@ -58,7 +58,7 @@ services/
 
 ------------
 domain/
-  models.py   The shapes of data such as articles, and the contracts of outside parts (ArticleRepository, Summarizer, Scraper)
+  models.py   The shapes of data such as articles, and the contracts of outside parts (ArticleRepository, Summarizer, Scraper, RssReader)
   HTTPreq.py What to decide in the GET part
   fetch.py    What do we fetch? Business decisions. The list of URLs to fetch (FETCH_SITE_URLS) is also here
   summarize.py   (Not written)
@@ -69,6 +69,7 @@ infra/
   db.py Only database operations
   connectAI.py Only the connection to the Gemini API
   scraper.py  Only the part that fetches articles with Scrapy
+  rssReader.py  Only the part that fetches articles with RSS (used when we add BBC and Bloomberg. `1requirements.md`)
   settings.py Only the part that reads settings from .env and environment variables
 ------------
 test/
@@ -139,6 +140,7 @@ backend/services/services.py
   registerFetchSites        Updates the fetchSite table to match the list of URLs to fetch (FETCH_SITE_URLS)
   fetchHandler              Fetches and saves URLs one by one, then runs summarizeHandler and deleteExpiredArticles in this order
   fetchUrl                  Fetches articles from one URL and passes them to saveArticleIfNew
+  fetchArticles             Gets articles in the way that fits the URL. For an RSS URL it uses rssReader; otherwise it uses scraper
   saveArticleIfNew          Saves an article if it is new
   summarizeHandler          Summarizes and saves the articles that have no summary, one by one
   summarizeArticle          Summarizes and saves one article
@@ -151,6 +153,7 @@ backend/domain/models.py
   ArticleRepository         The contract of DB operations (infra/db.py satisfies it)
   Summarizer                The contract of summarizing (infra/connectAI.py satisfies it)
   Scraper                   The contract of fetching (infra/scraper.py satisfies it)
+  RssReader                 The contract of fetching with RSS (infra/rssReader.py satisfies it)
 
 backend/domain/HTTPreq.py
   getRule                   Checks that all four fields returned by GET /articles are not empty
@@ -159,7 +162,10 @@ backend/domain/HTTPreq.py
 backend/domain/fetch.py
   fetchRule                 Decides whether a fetched article may be saved
   isWithinFetchWindow       Decides whether the publication time is within 24 hours of the run time
+  isRssFeedUrl              Decides whether a URL is an RSS feed (whether it is in RSS_FEED_URLS)
+  createArticleId           Makes the id of an Article (16 hex characters of SHA-256, 64 characters) from the article URL. Used by both scraper.py and rssReader.py
   FETCH_SITE_URLS           The list of URLs to fetch (a constant). This time only The Guardian
+  RSS_FEED_URLS             The URLs in FETCH_SITE_URLS that are fetched by RSS (a constant). Empty this time. We put BBC business and Bloomberg markets / economics here when we add them
   FETCH_WINDOW_HOURS        The range of articles to take (hours). 24
 
 backend/domain/summarize.py
@@ -195,6 +201,11 @@ backend/infra/scraper.py
   runSpider                 Fetches one list page with Scrapy
   scrapeArticles            Runs Scrapy in a separate process and gets the articles on a list page that were published within 24 hours
 
+backend/infra/rssReader.py
+  parsePublishedAt          Turns the publication time of RSS (RFC 822 format) into a time with a time zone
+  parseRssEntries           Collects article candidates (title, body, URL, publication time) from an RSS string
+  fetchRssArticles          Gets an RSS URL and returns the articles published within 24 hours
+
 backend/infra/settings.py
   Settings                  The settings (geminiApiKey, databaseUrl, scheduleCron)
   loadSettings              Reads the settings from .env and environment variables
@@ -210,7 +221,9 @@ ArticleDetail        (backend/domain/models.py)  { id: str, title: str, summariz
 ArticleRepository    (backend/domain/models.py)  Same shape as the functions of db.py (getFetchURL, replaceFetchURL, getArticle, getArticleIds, saveArticle, saveSummarizedItem, deleteSummarizedBefore, getSummarizedItem, getArticleDetail)
 Summarizer           (backend/domain/models.py)  Same shape as summarizeText
 Scraper              (backend/domain/models.py)  Same shape as scrapeArticles
-HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, summarizer: Summarizer }
+RssReader            (backend/domain/models.py)  Same shape as fetchRssArticles
+HandlerDependencies  (backend/services/dependencies.py)  { repository: ArticleRepository, scraper: Scraper, rssReader: RssReader, summarizer: Summarizer }
+RSS_FEED_URLS        (backend/domain/fetch.py)  list[str]. The list of URLs fetched by RSS (a constant). Empty this time
 Settings             (backend/infra/settings.py)  { geminiApiKey: str, databaseUrl: str, scheduleCron: str }
 FETCH_SITE_URLS      (backend/domain/fetch.py)  list[str]. The list of URLs to fetch (a constant). This time only The Guardian (`https://www.theguardian.com/uk/business`. Not an article, but a list page)
 FETCH_WINDOW_HOURS   (backend/domain/fetch.py)  int. 24
@@ -262,7 +275,10 @@ backend/services/services.py
                               A failure of one item is recorded and we go to the next. No exception goes outside. Even if fetching or summarizing fails, when done it always calls summarizeHandler and deleteExpiredArticles in this order
   fetchUrl(url, dependencies)
                               (url: str, dependencies: HandlerDependencies) -> None
-                              A failure is recorded and it ends
+                              Passes the articles got by fetchArticles to saveArticleIfNew (saving and summarizing are the same whatever the fetch method). A failure is recorded and it ends
+  fetchArticles(url, dependencies)
+                              (url: str, dependencies: HandlerDependencies) -> list[Article]
+                              If isRssFeedUrl(url) is True, it gets articles with fetchRssArticles of rssReader. If False, it uses scrapeArticles of scraper (split with early returns, not nested ifs). A failure is passed on as an exception (Reason: fetchUrl records it. One function has one purpose, so getting and recording are separated)
   saveArticleIfNew(article, dependencies)
                               (article: Article, dependencies: HandlerDependencies) -> None
                               An article that is a duplicate or has an empty field is not saved. A failure is recorded and it ends
@@ -286,6 +302,10 @@ backend/domain/fetch.py
   isWithinFetchWindow(publishedAt, now)
                               (publishedAt: datetime, now: datetime) -> bool
                               True if it was published within FETCH_WINDOW_HOURS. False if it is older than 24 hours or in the future. ValueError if there is no time zone
+  isRssFeedUrl(url)           (url: str) -> bool
+                              True if it is in RSS_FEED_URLS. False for an empty string
+  createArticleId(url)        (url: str) -> str
+                              16 hex characters of SHA-256 of url (64 characters). ValueError if url is empty (Reason: not to make an article with an empty id. infra parts do not call each other, so the shared calculation is in domain)
   fetchRule(scrapedArticle, existingArticle)
                               (scrapedArticle: Article, existingArticle: Article | None) -> bool
                               True if it may be saved. False if the id is a duplicate, or if the title or body is empty
@@ -345,6 +365,15 @@ backend/infra/scraper.py
   scrapeArticles(url)         (url: str) -> list[Article]
                               url is a list page. Returns only the articles published within 24 hours (judged by isWithinFetchWindow. The publication time is not put in Article). An article whose publication time cannot be read is skipped. An exception if fetching the list page fails. If one article fails, only that article is skipped
 
+backend/infra/rssReader.py
+  parsePublishedAt(pubDateText)
+                              (pubDateText: str) -> datetime | None
+                              Turns an RFC 822 time into a time with a time zone. None if it cannot be read. If there is no time zone, it is treated as UTC (Reason: always attach one so the check does not shift)
+  parseRssEntries(feedText)   (feedText: str) -> list[dict]
+                              Each element is { title: str, body: str, url: str, publishedAt: datetime | None }. ValueError if it cannot be read as RSS. An item without a title or body gets an empty string (domain's fetchRule decides whether to save). None if the publication time cannot be read (the time zone is attached)
+  fetchRssArticles(url)       (url: str) -> list[Article]
+                              url is an RSS URL. Returns only the articles published within 24 hours (judged by isWithinFetchWindow). An item whose publishedAt is None is skipped. The id is createArticleId(article URL). An exception if getting the RSS fails
+
 backend/infra/settings.py
   loadSettings()              () -> Settings
                               ValueError if a required environment variable is missing
@@ -358,6 +387,16 @@ backend/infra/settings.py
 - The output (JSON) of the separate process is written in ASCII only. Reason: so that reading it does not fail in an environment where the character code differs from the parent process (Windows).
 - The settings are constants (`RETRY_TIMES`, `DOWNLOAD_DELAY`, `ROBOTSTXT_OBEY = True`). Reason: to reduce the load on the sites, and to put numbers in constants. `robots.txt` is a file where a site says which parts we may fetch.
 - If we call it from FastAPI, we run it in a separate process. Reason: Scrapy uses the Twisted reactor, which cannot be restarted in the same process. If cron starts it, this problem does not happen.
+
+## 7.5 RSS part
+
+- The targets are BBC business and Bloomberg markets / economics (`1requirements.md`). We do not use CNN. This time RSS_FEED_URLS is empty. We add them after The Guardian works.
+- We do not scrape. We do not get article pages; we make an Article only from the RSS items. Reason: we decided in `1requirements.md` not to scrape BBC and Bloomberg.
+- The body (fetchedBody) is the body in the RSS (such as description). It is not the full article, and it can be short. The AI summary uses the same summarizeArticle as The Guardian.
+- We get the RSS (HTTP) with a standard HTTP client, not Scrapy. Reason: Scrapy needs a separate process, which is heavy for getting one RSS file. We check the original texts of `robots.txt` and each site's terms before adding a site (`1requirements.md`).
+- Undecided (Reason: we cannot decide without looking at the real RSS):
+  - Whether the RSS body is too short and lowers the quality of the summary. If it is not enough, we review the fetch method.
+  - Whether to use a library (such as feedparser) to read the RSS, or write it with standard XML parsing.
 
 ## 8. Order of working with TDD
 
