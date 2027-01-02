@@ -68,9 +68,7 @@ def feedServer():
 
 def parseRssEntries_success_test():
     publishedAt = hoursAgo(RECENT_HOURS)
-    feedText = makeFeed(
-        makeItem("Title A", "https://a.example/1", publishedAt)
-    )
+    feedText = makeFeed(makeItem("Title A", "https://a.example/1", publishedAt))
 
     entries = rssReader.parseRssEntries(feedText)
 
@@ -117,9 +115,7 @@ def fetchRssArticles_success_test(feedServer):
 
 def fetchRssArticles_skips_unreadable_time_test(feedServer):
     # 公開日時が読み取れない項目は飛ばす
-    feedServer["feedText"] = makeFeed(
-        makeItem("NoTime", "https://a.example/1", None)
-    )
+    feedServer["feedText"] = makeFeed(makeItem("NoTime", "https://a.example/1", None))
 
     assert rssReader.fetchRssArticles(feedServer["baseUrl"] + "/feed") == []
 
