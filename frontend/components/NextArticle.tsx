@@ -15,7 +15,6 @@ export function NextArticleView({ article }: { article: Article }) {
   // 一覧のカードと同じ題名のリンクと日時を使い、要約の1行は出さない(6screen-design.md の3章)
   return (
     <div className={styles.next}>
-      <hr />
       <p className={styles.label}>{NEXT_ARTICLE_LABEL}</p>
       <ArticleHeader
         title={<ArticleTitleLink id={article.id} title={article.title} />}

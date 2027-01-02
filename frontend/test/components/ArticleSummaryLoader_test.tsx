@@ -198,19 +198,19 @@ describe("ArticleSummaryLoader_test", () => {
 });
 
 describe("getArticleSummaryTitle_test", () => {
-  it("取得できたら「記事名 - 海外ニュース要約」(成功)", async () => {
+  it("取得できたら「記事名 - 海外news要約byずんだ」(成功)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => API_DETAIL }));
-    await expect(getArticleSummaryTitle("a1")).resolves.toBe("題名1 - 海外ニュース要約");
+    await expect(getArticleSummaryTitle("a1")).resolves.toBe("題名1 - 海外news要約byずんだ");
   });
 
-  it("404なら「記事が見つかりません - 海外ニュース要約」(失敗)", async () => {
+  it("404なら「記事が見つかりません - 海外news要約byずんだ」(失敗)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
-    await expect(getArticleSummaryTitle("a1")).resolves.toBe("記事が見つかりません - 海外ニュース要約");
+    await expect(getArticleSummaryTitle("a1")).resolves.toBe("記事が見つかりません - 海外news要約byずんだ");
   });
 
-  it("取得に失敗したら、例外を投げず「海外ニュース要約」(失敗)", async () => {
+  it("取得に失敗したら、例外を投げず「海外news要約byずんだ」(失敗)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
-    await expect(getArticleSummaryTitle("a1")).resolves.toBe("海外ニュース要約");
+    await expect(getArticleSummaryTitle("a1")).resolves.toBe("海外news要約byずんだ");
   });
 });

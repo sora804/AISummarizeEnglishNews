@@ -6,7 +6,8 @@
 }
 
 .title {
-  font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
+  /* 丸ゴシック。読み込めなかったときは本文と同じ指定に戻る(6screen-design.md の5章) */
+  font-family: var(--font-rounded), Arial, Helvetica, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1.4;

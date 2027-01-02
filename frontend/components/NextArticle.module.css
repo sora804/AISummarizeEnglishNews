@@ -1,6 +1,9 @@
-/* ボタンの行から区切り線までは、本文とボタンの間(24px)より広くする(6screen-design.md の4章) */
-.next > hr {
+/* 次の記事は、読んでいる記事より弱く見せる(背景なし・枠だけ)。ボタンの行からは、本文とボタンの間(24px)より広く空ける */
+.next {
   margin-top: 32px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 /* 「次の記事」のラベル。日時と同じ大きさと色にし、題名とは4px空ける */

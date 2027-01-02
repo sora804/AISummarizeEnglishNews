@@ -1,11 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- 新聞をイメージしたアイコン。背景の角丸の上に、見出しと本文の線を並べる -->
-  <rect width="64" height="64" rx="12" fill="#1d4ed8"/>
-  <rect x="12" y="12" width="40" height="40" rx="3" fill="#ffffff"/>
-  <rect x="17" y="17" width="30" height="7" fill="#1d4ed8"/>
-  <rect x="17" y="28" width="13" height="10" fill="#93c5fd"/>
-  <rect x="34" y="28" width="13" height="3" fill="#475569"/>
-  <rect x="34" y="34" width="13" height="3" fill="#475569"/>
-  <rect x="17" y="42" width="30" height="3" fill="#475569"/>
-  <rect x="17" y="47" width="22" height="3" fill="#475569"/>
+  <!-- 枝豆のアイコン。背景の角丸の上に、さやと3つの豆を並べる -->
+  <rect width="64" height="64" rx="12" fill="#eef7dc"/>
+  <path d="M10 40 C10 20 30 10 54 14 C56 36 40 54 20 52 C14 51 10 46 10 40 Z" fill="#2f6b14"/>
+  <circle cx="23" cy="38" r="7" fill="#b9e07a"/>
+  <circle cx="36" cy="33" r="7" fill="#b9e07a"/>
+  <circle cx="47" cy="25" r="6" fill="#b9e07a"/>
 </svg>

@@ -1,9 +1,12 @@
-/* 要約のページの記事。17pxの文字で1行約40字にする。左寄せで h1 と左端をそろえる(6screen-design.md の4章) */
-.article {
-  max-width: 680px;
+/* 要約の全文。長い単語やURLでもはみ出さないよう折り返す(6screen-design.md の5章) */
+/* 題名・日時・区切り線・本文を載せる白いカード。値は一覧のカードと同じ */
+.card {
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
-/* 要約の全文。長い単語やURLでもはみ出さないよう折り返す(6screen-design.md の5章) */
 .body {
   font-size: 1.0625rem;
   line-height: 1.8;

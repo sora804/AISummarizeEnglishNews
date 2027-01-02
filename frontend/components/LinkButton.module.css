@@ -1,24 +1,23 @@
 /* ボタンに見えるリンク(「元ソースを見る」「トップページに戻る」「要約に戻る」)。6screen-design.md の5章 */
-/* 白抜きにして、題名より目立たないようにする。大きさは以前(1rem、8px 16px、8px)の0.7倍 */
+/* 薄い緑の塗り(--accent を12%だけ --surface に混ぜる)+ 濃い緑の文字と枠にして、押せると分かりつつ、題名より目立たないようにする。大きさは以前(1rem、8px 16px、8px)の0.7倍 */
 .button {
   display: inline-block;
   padding: 6px 11px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   font-size: 0.7rem;
-  background: transparent;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   color: var(--accent);
 }
 
+/* hover では、塗りを少し濃くして、押せると分かるようにする */
 .button:hover {
-  background: var(--accent);
-  color: var(--surface);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
 }
 
-/* 押している間は、hover の塗りを少し暗くして、押せた手応えを返す */
+/* 押している間は、hover よりさらに濃くして、押せた手応えを返す */
 .button:active {
-  background: color-mix(in srgb, var(--accent) 85%, black);
-  color: var(--surface);
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
 }
 
 /* キーボードで選んだとき、今どこにいるか分かるようにする */

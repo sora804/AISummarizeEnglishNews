@@ -11,15 +11,15 @@ afterEach(() => {
 });
 
 describe("NextArticleView_test", () => {
-  it("区切り線・「次の記事」・題名のリンク・日時が、この順で出る(成功)", () => {
+  it("「次の記事」・題名のリンク・日時が、この順で出る。区切り線は出ない(成功)", () => {
     render(<NextArticleView article={ARTICLES[1]} />);
 
     const order = [
-      screen.getByRole("separator"),
       screen.getByText(NEXT_ARTICLE_LABEL),
       screen.getByRole("link", { name: "題名2" }),
       screen.getByText(FETCHED_AT_TEXT),
     ];
+    expect(screen.queryByRole("separator")).toBeNull();
     order.slice(1).forEach((element, index) => {
       expect(order[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });

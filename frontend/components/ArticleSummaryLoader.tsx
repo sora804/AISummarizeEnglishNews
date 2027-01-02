@@ -21,13 +21,15 @@ import styles from "./ArticleSummaryLoader.module.css";
 export function ArticleSummaryView({ detail, nextArticle }: { detail: ArticleDetail; nextArticle: Article | null }) {
   // 段落は lib が分けたものを1つずつ p で出す。戻る操作を左、先へ進む操作を右に置く
   return (
-    <section className={styles.article}>
-      <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
-      <hr />
-      <div className={styles.body}>
-        {detail.summarizedParagraphs.map((paragraph, index) => (
-          <p key={index}>{paragraph}</p>
-        ))}
+    <section>
+      <div className={styles.card}>
+        <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
+        <hr />
+        <div className={styles.body}>
+          {detail.summarizedParagraphs.map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))}
+        </div>
       </div>
       <div className={styles.actions}>
         <BackToTopLink />
@@ -74,7 +76,7 @@ export async function ArticleSummaryLoader({ id }: { id: string }) {
 /**
  * lib から記事1件を取り、要約のページのタブの題名を作る
  * @param id: 記事のid
- * @return 「記事名 - 海外ニュース要約」。見つからない・失敗のときは決まった題名
+ * @return 「記事名 - 海外news要約byずんだ」。見つからない・失敗のときは決まった題名
  */
 export async function getArticleSummaryTitle(id: string): Promise<string> {
   // 取得: 失敗してもページ全体をエラーにしないよう、ログに残してサイト名だけ返す

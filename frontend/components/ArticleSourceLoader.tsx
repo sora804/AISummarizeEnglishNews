@@ -23,11 +23,13 @@ export function ArticleSourceView({ detail }: { detail: ArticleDetail }) {
   return (
     <section>
       <p className={styles.label}>元ソース</p>
-      <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
-      <hr />
-      <p lang="en" className={styles.body}>
-        {detail.fetchedBody}
-      </p>
+      <div className={styles.card}>
+        <ArticleHeader title={detail.title} fetchedAt={detail.fetchedAt} fetchedAtText={detail.fetchedAtText} />
+        <hr />
+        <p lang="en" className={styles.body}>
+          {detail.fetchedBody}
+        </p>
+      </div>
       <div className={styles.actions}>
         <BackToSummaryLink id={detail.id} />
       </div>
@@ -67,7 +69,7 @@ export async function ArticleSourceLoader({ id }: { id: string }) {
 /**
  * lib から記事1件を取り、元ソースのページのタブの題名を作る
  * @param id: 記事のid
- * @return 「記事名(元ソース) - 海外ニュース要約」。見つからない・失敗のときは決まった題名
+ * @return 「記事名(元ソース) - 海外news要約byずんだ」。見つからない・失敗のときは決まった題名
  */
 export async function getArticleSourceTitle(id: string): Promise<string> {
   // 取得: 失敗してもページ全体をエラーにしないよう、ログに残してサイト名だけ返す
