@@ -1,7 +1,8 @@
 import { connection } from "next/server";
-import { fetchArticles, getApiBaseUrl } from "@/lib/articles";
+import { getApiBaseUrl } from "@/lib/articles";
 import type { Article } from "@/lib/articles";
 import { ArticleCard } from "./ArticleCard";
+import { getCachedArticles } from "./cachedArticles";
 import { StatusMessage } from "./StatusMessage";
 import styles from "./ArticleList.module.css";
 
@@ -38,7 +39,7 @@ export async function ArticleList() {
   // 取得: 失敗は詳細を画面に出さず、ログに残して固定文を返す
   let articles: Article[];
   try {
-    articles = await fetchArticles(getApiBaseUrl());
+    articles = await getCachedArticles(getApiBaseUrl());
   } catch (error) {
     console.error("記事一覧の取得に失敗しました", error);
     return <StatusMessage role="alert">{ERROR_MESSAGE}</StatusMessage>;

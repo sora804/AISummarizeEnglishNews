@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockLink, useMockLinkStatus } from "./nextLinkMock";
 vi.mock("next/link", () => ({ default: MockLink, useLinkStatus: useMockLinkStatus }));
+vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 // notFound() は、Next.js では特別な例外を投げる。テストでも例外にして、呼ばれたかを確かめる
 const notFoundMock = vi.hoisted(() =>

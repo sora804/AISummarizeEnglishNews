@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { fetchArticleDetail, getApiBaseUrl } from "@/lib/articles";
+import { getApiBaseUrl } from "@/lib/articles";
 import type { ArticleDetail } from "@/lib/articles";
 import { ERROR_MESSAGE } from "./ArticleList";
 import { ArticleHeader } from "./ArticleHeader";
 import { BackToSummaryLink } from "./BackToSummaryLink";
 import { BackToTopLink } from "./BackToTopLink";
+import { getCachedArticleDetail } from "./cachedArticles";
 import { SITE_TITLE } from "./siteTitle";
 import { StatusMessage } from "./StatusMessage";
 import styles from "./ArticleSourceLoader.module.css";
@@ -43,7 +44,7 @@ export async function ArticleSourceLoader({ id }: { id: string }) {
   // 取得: 失敗は詳細を画面に出さず、ログに残して固定文を返す
   let detail: ArticleDetail | null;
   try {
-    detail = await fetchArticleDetail(getApiBaseUrl(), id);
+    detail = await getCachedArticleDetail(getApiBaseUrl(), id);
   } catch (error) {
     console.error("元ソースの取得に失敗しました", error);
     return (
@@ -72,7 +73,7 @@ export async function getArticleSourceTitle(id: string): Promise<string> {
   // 取得: 失敗してもページ全体をエラーにしないよう、ログに残してサイト名だけ返す
   let detail: ArticleDetail | null;
   try {
-    detail = await fetchArticleDetail(getApiBaseUrl(), id);
+    detail = await getCachedArticleDetail(getApiBaseUrl(), id);
   } catch (error) {
     console.error("タブの題名用の元ソースの取得に失敗しました", error);
     return SITE_TITLE;

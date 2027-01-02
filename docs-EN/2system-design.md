@@ -99,6 +99,14 @@ If the API cannot connect to the DB at start-up, or cannot create the tables, it
 - From the single article API, it receives only five items: id, title, summarizedBody, fetchedBody, and fetchedAt.
 - If the API returns an error, the screen shows that there is an error. Reason: with an empty screen, readers cannot tell the cause.
 
+#### Cache of the frontend (a specification change on 2027-01-02, because the display is slow)
+The frontend keeps the backend's responses on the server side for a set time (`"use cache"` of Next.js), so it does not repeat the same fetch. It applies to two APIs: the article list API and the single article API.
+- Time: it fetches again after 10 minutes (`revalidate` = 600 seconds), and throws the entry away after 1 day (`expire` = 86400 seconds). Reason: articles change only once a day at 8:00, and a 10-minute delay does little harm to readers. The numbers can be changed later.
+- After the 10 minutes, the first access gets the old content, and the data is fetched again in the background (a Next.js behavior). Reason: not to make the reader wait. So the first reader just after the 8:00 update may see the list of the previous day.
+- A fetch that failed (an exception) is not kept. Reason: not to keep showing a temporary error for 10 minutes (Next.js does not keep exceptions). A 404 (`null`) of the single article API is kept. Reason: so repeated access to a deleted article does not call the backend.
+- The cache is in the memory of each Cloud Run instance. It starts empty when an instance is added or starts from zero. Reason: an external cache would add to the structure and the cost. So this does not solve the slowness right after a start (cold start).
+- The list is still fetched at request time, and not at build time. Reason: at build time there is no backend, and the fetch would fail.
+
 ## Async processing
 The flow that fetches and summarizes automatically at a fixed time (8:00).
 

@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { fetchArticleDetail, fetchArticles, findNextArticle, getApiBaseUrl } from "@/lib/articles";
+import { findNextArticle, getApiBaseUrl } from "@/lib/articles";
 import type { Article, ArticleDetail } from "@/lib/articles";
 import { ERROR_MESSAGE } from "./ArticleList";
 import { ArticleHeader } from "./ArticleHeader";
 import { NOT_FOUND_TITLE } from "./ArticleSourceLoader";
 import { BackToTopLink } from "./BackToTopLink";
+import { getCachedArticleDetail, getCachedArticles } from "./cachedArticles";
 import { NextArticleView } from "./NextArticle";
 import { SITE_TITLE } from "./siteTitle";
 import { SourceLink } from "./SourceLink";
@@ -49,7 +50,7 @@ export async function ArticleSummaryLoader({ id }: { id: string }) {
   // 取得: 失敗は詳細を画面に出さず、ログに残して固定文を返す
   let detail: ArticleDetail | null;
   try {
-    detail = await fetchArticleDetail(getApiBaseUrl(), id);
+    detail = await getCachedArticleDetail(getApiBaseUrl(), id);
   } catch (error) {
     console.error("要約の取得に失敗しました", error);
     return (
@@ -79,7 +80,7 @@ export async function getArticleSummaryTitle(id: string): Promise<string> {
   // 取得: 失敗してもページ全体をエラーにしないよう、ログに残してサイト名だけ返す
   let detail: ArticleDetail | null;
   try {
-    detail = await fetchArticleDetail(getApiBaseUrl(), id);
+    detail = await getCachedArticleDetail(getApiBaseUrl(), id);
   } catch (error) {
     console.error("タブの題名用の要約の取得に失敗しました", error);
     return SITE_TITLE;
@@ -98,7 +99,7 @@ export async function getArticleSummaryTitle(id: string): Promise<string> {
 export async function loadNextArticle(id: string): Promise<Article | null> {
   // 取得: 次の記事は補足なので、失敗しても要約のページを壊さないよう、ログに残して null を返す
   try {
-    return findNextArticle(await fetchArticles(getApiBaseUrl()), id);
+    return findNextArticle(await getCachedArticles(getApiBaseUrl()), id);
   } catch (error) {
     console.error("次の記事の一覧の取得に失敗しました", error);
     return null;

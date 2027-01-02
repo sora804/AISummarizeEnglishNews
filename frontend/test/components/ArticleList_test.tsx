@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockLink, useMockLinkStatus } from "./nextLinkMock";
+vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/link", () => ({ default: MockLink, useLinkStatus: useMockLinkStatus }));
 
