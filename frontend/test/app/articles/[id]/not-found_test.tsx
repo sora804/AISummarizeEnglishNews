@@ -13,8 +13,8 @@ describe("ArticleNotFound_test", () => {
 
   it("見出しも出す(画面の枠が消えないこと)(失敗側)", () => {
     render(<ArticleNotFound />);
-    expect(screen.getByRole("heading", { level: 1, name: "海外ニュース要約" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "海外ニュース要約" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("heading", { level: 1, name: "海外news要約byずんだ" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "海外news要約byずんだ" }).getAttribute("href")).toBe("/");
   });
 
   it("案内文には、0件・エラーの見た目を付けない(普通の文のまま)(失敗側)", () => {

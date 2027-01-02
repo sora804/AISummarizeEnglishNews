@@ -22,4 +22,21 @@ describe("SiteHeading_test", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("link", { name: SITE_TITLE }).className).not.toContain("button");
   });
+
+  it("リンクの中に、ロゴの画像を出す。代替テキストはサイト名で、元の大きさが付く(成功)", () => {
+    render(<SiteHeading />);
+    const logo = screen.getByRole("img", { name: SITE_TITLE });
+    const link = screen.getByRole("link", { name: SITE_TITLE });
+    expect(link.contains(logo)).toBe(true);
+    expect(decodeURIComponent(logo.getAttribute("src") ?? "")).toContain("/images/logo.png");
+    expect(logo.getAttribute("width")).toBe("1276");
+    expect(logo.getAttribute("height")).toBe("270");
+  });
+
+  it("画像は1つだけで、文字のサイト名は見出しの中に重ねて出さない(失敗側)", () => {
+    render(<SiteHeading />);
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    // 見出しの文字(テキスト)としては出さない。名前は画像の代替テキストだけ
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("");
+  });
 });

@@ -23,7 +23,7 @@ export default async function ArticleSourcePage({ params }: { params: Promise<{ 
 }
 
 /**
- * ブラウザのタブの題名を「記事名(元ソース) - 海外ニュース要約」にする(Next.js が呼ぶ)
+ * ブラウザのタブの題名を「記事名(元ソース) - 海外news要約byずんだ」にする(Next.js が呼ぶ)
  * @param props.params: URLの id
  * @return ページのメタデータ
  */

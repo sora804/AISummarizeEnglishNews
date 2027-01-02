@@ -13,8 +13,8 @@ afterEach(() => cleanup());
 describe("ArticleSummaryPage_test", () => {
   it("見出しを出し、params の id を ArticleSummaryLoader に渡す(成功)", async () => {
     render(await ArticleSummaryPage({ params: Promise.resolve({ id: "a1" }) }));
-    expect(screen.getByRole("heading", { level: 1, name: "海外ニュース要約" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "海外ニュース要約" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("heading", { level: 1, name: "海外news要約byずんだ" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "海外news要約byずんだ" }).getAttribute("href")).toBe("/");
     expect(screen.getByText("loader:a1")).toBeTruthy();
   });
 

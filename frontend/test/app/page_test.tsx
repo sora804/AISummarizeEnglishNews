@@ -14,8 +14,8 @@ afterEach(() => cleanup());
 describe("Home_test", () => {
   it("見出しを出す(成功)", () => {
     render(<Home />);
-    expect(screen.getByRole("heading", { level: 1, name: "海外ニュース要約" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "海外ニュース要約" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("heading", { level: 1, name: "海外news要約byずんだ" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "海外news要約byずんだ" }).getAttribute("href")).toBe("/");
   });
 
   it("一覧の取得中は「読み込み中…」を出す(失敗側の待ち状態)", () => {
